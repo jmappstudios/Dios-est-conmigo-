@@ -2,11 +2,11 @@
 
 Aplicación Flutter en español: Biblia Reina-Valera 1909 offline, devocionales, oraciones, frases, favoritos, racha y desafío de fe.
 
-## Versión en desarrollo: 0.2.0+2
+## Versión en desarrollo: 0.3.0+3
 - Biblia de 66 libros y 1.189 capítulos empaquetada como recursos locales; 31.084 registros de versículos, según la edición digital referenciada. No se necesita acceso a Internet para leerlos.
 - Selección de libro y capítulo, navegación y favoritos por versículo.
 - Icono de Biblia negra en Android.
-- APK de depuración para pruebas, no firmada para Google Play. Audio, anuncios y notificaciones reales aún no integrados.
+- APK de depuración para pruebas, no firmada para Google Play. Audio por versículo con voz local en español; requiere una voz instalada en Android. Dos minijuegos adicionales (verdadero/falso y completa el versículo). Anuncios y notificaciones reales aún no integrados.
 
 ## Texto y procedencia
 Reina-Valera 1909 es de dominio público. Datos digitales de [BibleAquifer/ReinaValera1909](https://github.com/BibleAquifer/ReinaValera1909/tree/04af3a44ba26524e18197fe6ba9042a3dd62a8ba), versión v2026-06-15. El README de la fuente indica [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); se atribuye la edición digital aquí y en la app. Se conservaron el texto, los números de versículo y los nombres de libros; se eliminaron solamente las etiquetas HTML de presentación y el espacio de separación.

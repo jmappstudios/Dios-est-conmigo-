@@ -25,6 +25,13 @@ class BibleBook {
     return BibleBook(data['name'] as String, chapters);
   }
 }
+class VerseAudio {
+  static const channel = MethodChannel('com.jmappstudios.dios_contigo/verse_audio');
+  static Future<void> speak(String text) => channel.invokeMethod<void>('speak', {'text': text});
+  static Future<void> stop() async {
+    try { await channel.invokeMethod<void>('stop'); } catch (_) { /* no active native engine */ }
+  }
+}
 class BibleReader extends StatefulWidget {
   const BibleReader({super.key, required this.fontSize, required this.favorites, required this.onFavorite});
   final double fontSize;
@@ -36,7 +43,23 @@ class _BibleReaderState extends State<BibleReader> {
   int bookIndex = 0;
   int chapterIndex = 0;
   late Future<BibleBook> book = BibleBook.load(0);
+  @override void dispose() {
+    VerseAudio.stop();
+    super.dispose();
+  }
+  Future<void> speak(String text) async {
+    try {
+      await VerseAudio.speak(text);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? 'No se pudo reproducir el versículo.')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Audio no disponible en este dispositivo.')));
+    }
+  }
   void selectBook(int index, {bool lastChapter = false}) {
+    VerseAudio.stop();
     setState(() {
       bookIndex = index;
       chapterIndex = lastChapter ? bibleChapterCounts[index] - 1 : 0;
@@ -44,6 +67,7 @@ class _BibleReaderState extends State<BibleReader> {
     });
   }
   void moveChapter(int delta) {
+    VerseAudio.stop();
     final next = chapterIndex + delta;
     if (next < 0 && bookIndex > 0) {
       selectBook(bookIndex - 1, lastChapter: true);
@@ -69,7 +93,7 @@ class _BibleReaderState extends State<BibleReader> {
         const Text('Capítulo'),
         DropdownButton<int>(isExpanded: true, value: chapterIndex,
           items: [for (int i=0; i<bibleChapterCounts[bookIndex]; i++) DropdownMenuItem(value: i, child: Text('Capítulo ${i+1}'))],
-          onChanged: (i) { if (i != null) setState(() => chapterIndex = i); }),
+          onChanged: (i) { if (i != null) { VerseAudio.stop(); setState(() => chapterIndex = i); } }),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           IconButton(tooltip: 'Capítulo anterior', onPressed: bookIndex==0 && chapterIndex==0 ? null : () => moveChapter(-1), icon: const Icon(Icons.chevron_left)),
           Expanded(child: Text('${bibleBookNames[bookIndex]} ${chapterIndex+1}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold))),
@@ -93,15 +117,18 @@ class _BibleReaderState extends State<BibleReader> {
                 Text(reference, style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
                 SelectableText(verse.text, style: TextStyle(fontFamily: 'serif', fontSize: widget.fontSize, height: 1.5)),
-                Align(alignment: Alignment.centerRight, child: IconButton(
-                  tooltip: 'Guardar $reference', onPressed: () => widget.onFavorite(favorite),
-                  icon: Icon(widget.favorites.contains(favorite) ? Icons.favorite : Icons.favorite_border))),
+                Wrap(alignment: WrapAlignment.end, children: [
+                  IconButton(tooltip: 'Escuchar $reference', onPressed: () => speak(verse.text), icon: const Icon(Icons.volume_up)),
+                  IconButton(tooltip: 'Detener audio', onPressed: () => VerseAudio.stop(), icon: const Icon(Icons.stop_circle_outlined)),
+                  IconButton(tooltip: 'Guardar $reference', onPressed: () => widget.onFavorite(favorite),
+                    icon: Icon(widget.favorites.contains(favorite) ? Icons.favorite : Icons.favorite_border)),
+                ]),
               ])));
             }),
         ]);
       }),
       const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Text(
-        'Texto: Reina-Valera 1909, dominio público. Edición digital: BibleAquifer / ReinaValera1909.', style: TextStyle(fontSize: 13))),
+        'Audio: requiere una voz en español descargada en el dispositivo.\nTexto: Reina-Valera 1909, dominio público. Edición digital: BibleAquifer / ReinaValera1909.', style: TextStyle(fontSize: 13))),
     ]);
   }
 }

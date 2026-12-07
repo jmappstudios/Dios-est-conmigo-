@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main]
+    branches: [main, feature/audio-minijuegos]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
         run: python3 scripts/brand_android.py
       - run: flutter pub get
       - name: Verify complete offline Bible
-        run: flutter test test/bible_data_test.dart
+        run: flutter test test/bible_data_test.dart test/games_test.dart
       - run: flutter build apk --debug
       - name: Verify APK packaged all 66 Bible files and icon
         run: |
@@ -36,11 +36,11 @@ jobs:
           PY
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | tee /tmp/apk-badging
-          grep -F 'versionName=' /tmp/apk-badging | grep -F "0.2.0"
+          grep -F 'versionName=' /tmp/apk-badging | grep -F "0.3.0"
           "$AAPT" dump resources build/app/outputs/flutter-apk/app-debug.apk > /tmp/apk-resources
           grep -F 'drawable/ic_bible' /tmp/apk-resources
       - uses: actions/upload-artifact@v4
         with:
-          name: Dios-Contigo-0.2.0-APK
+          name: Dios-Contigo-0.3.0-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error

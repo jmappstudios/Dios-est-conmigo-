@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'bible.dart';
+import 'games.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 void main() => runApp(const MaterialApp(debugShowCheckedModeBanner:false, home: DiosContigo()));
 class DiosContigo extends StatefulWidget {
@@ -18,7 +19,18 @@ class _DiosContigoState extends State<DiosContigo>{
  ('¿Cuál es el primer libro de la Biblia?', ['Éxodo','Mateo','Salmos','Génesis'],3,'Génesis 1:1'),
  ];
  int question=0, points=0; int? answer;
- Widget game()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+ int gameMode=0;
+ Widget game()=>Column(crossAxisAlignment: CrossAxisAlignment.stretch, children:[
+  const Text('Aprende jugando',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),
+  const SizedBox(height:12),
+  Wrap(spacing:8,runSpacing:8,children:[
+    for(final mode in <(int,String)>[(0,'Trivia'),(1,'Verdadero o falso'),(2,'Completa el versículo')])
+      ChoiceChip(label:Text(mode.$2),selected:gameMode==mode.$1,onSelected:(_)=>setState(()=>gameMode=mode.$1)),
+  ]),
+  const SizedBox(height:12),
+  if(gameMode==0) trivia() else PracticeGame(key:ValueKey(gameMode),questions:gameMode==1?trueFalse:fillVerse,fontSize:size),
+ ]);
+ Widget trivia()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
  const Text('Desafío de fe',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),
  Text('Puntos: $points',style:const TextStyle(fontSize:20)),
  if(question<quiz.length)...[
