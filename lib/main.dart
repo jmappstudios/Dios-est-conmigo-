@@ -34,6 +34,15 @@ class _DiosContigoState extends State<DiosContigo>{
  Text('¡Desafío completado! $points de ${quiz.length*10} puntos',style:const TextStyle(fontSize:24)),
  FilledButton(onPressed:()=>setState((){question=0;points=0;answer=null;}),child:const Text('Volver a jugar'))
  ]]);
+ final moods=['Paz','Gratitud','Preocupación','Tristeza','Esperanza','Fortaleza'];
+ final moodPrayers=['Señor, conserva tu paz en mi corazón. Amén.','Gracias, Señor, por las bendiciones de hoy. Amén.','Señor, ayúdame a confiar en ti ante mis preocupaciones. Amén.','Señor, acompáñame en mi tristeza y dame consuelo. Amén.','Señor, renueva mi esperanza cada día. Amén.','Señor, dame fuerzas para afrontar este día. Amén.'];
+ int? mood;
+ Widget moodPanel()=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ const Text('¿Cómo está tu corazón hoy?',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
+ const SizedBox(height:12),
+ Wrap(spacing:8,runSpacing:8,children:[for(int i=0;i<moods.length;i++) ChoiceChip(label:Text(moods[i],style:const TextStyle(fontSize:17)),selected:mood==i,onSelected:(v)=>setState(()=>mood=v?i:null))]),
+ if(mood!=null) Padding(padding:const EdgeInsets.only(top:16),child:Text(moodPrayers[mood!],style:TextStyle(fontSize:size,height:1.5)))
+ ])));
  int page=0; double size=22; final favorites=<String>{};
  TimeOfDay morning=const TimeOfDay(hour:6,minute:0), evening=const TimeOfDay(hour:21,minute:0);
  final verses=['Jehová es mi pastor; nada me faltará.','En lugares de delicados pastos me hará yacer: Junto á aguas de reposo me pastoreará.','Confortará mi alma; Guiárame por sendas de justicia por amor de su nombre.'];
@@ -46,7 +55,7 @@ class _DiosContigoState extends State<DiosContigo>{
  @override Widget build(BuildContext context){
  final titles=['Inicio','Biblia','Oraciones','Frases','Favoritos','Ajustes','Aprende jugando'];
  final children=<Widget>[
- if(page==0)...[const Text('¡Dios bendiga tu día!',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),const Text('Versículo del día · muestra'),entry(verses[day%verses.length]),link('Aprende jugando',6,Icons.emoji_events),link('Santa Biblia',1,Icons.menu_book),link('Oraciones de mañana y noche',2,Icons.wb_sunny),link('Frases de fe',3,Icons.auto_awesome)],
+ if(page==0)...[Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:const Color(0xff183c32),borderRadius:BorderRadius.circular(24)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.menu_book,color:Color(0xffe5c477),size:36),SizedBox(height:12),Text('Dios bendiga tu día',style:TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('Lee, aprende y crece en la Palabra.',style:TextStyle(color:Color(0xffe5c477),fontSize:18))])),const Text('Versículo del día · muestra'),entry(verses[day%verses.length]),moodPanel(),link('Aprende jugando',6,Icons.emoji_events),link('Santa Biblia',1,Icons.menu_book),link('Oraciones de mañana y noche',2,Icons.wb_sunny),link('Frases de fe',3,Icons.auto_awesome)],
  if(page==1)...[const Text('Salmos 23:1–3 · RVR 1909 (muestra)'),for(final v in verses)entry(v)],
  if(page==2)...[const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
  if(page==3)...[const Text('Frase del día'),entry(phrases[day%phrases.length]),for(final p in phrases)entry(p)],
