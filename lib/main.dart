@@ -5,6 +5,35 @@ class DiosContigo extends StatefulWidget {
  @override State<DiosContigo> createState()=>_DiosContigoState();
 }
 class _DiosContigoState extends State<DiosContigo>{
+ final quiz = <(String,List<String>,int,String)>[
+ ('¿Quién construyó el arca?', ['Moisés','Noé','Abraham','Isaac'],1,'Génesis 6:14'),
+ ('¿Dónde nació Jesús?', ['Belén','Nazaret','Jericó','Roma'],0,'Mateo 2:1'),
+ ('¿Quién derrotó a Goliat?', ['Saúl','Samuel','David','Josué'],2,'1 Samuel 17:49-50'),
+ ('¿Cuántos apóstoles escogió Jesús?', ['7','10','15','12'],3,'Lucas 6:13'),
+ ('¿Quién fue arrojado al foso de los leones?', ['Daniel','Elías','José','Pedro'],0,'Daniel 6:16'),
+ ('¿Quién recibió los mandamientos en el Sinaí?', ['Aarón','Moisés','David','Salomón'],1,'Éxodo 31:18'),
+ ('¿Quién bautizó a Jesús?', ['Pedro','Pablo','Juan el Bautista','Andrés'],2,'Mateo 3:13-17'),
+ ('¿Cuál es el primer libro de la Biblia?', ['Éxodo','Mateo','Salmos','Génesis'],3,'Génesis 1:1'),
+ ];
+ int question=0, points=0; int? answer;
+ Widget game()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+ const Text('Desafío de fe',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),
+ Text('Puntos: $points',style:const TextStyle(fontSize:20)),
+ if(question<quiz.length)...[
+ LinearProgressIndicator(value:question/quiz.length),
+ Text('Pregunta ${question+1} de ${quiz.length}'),
+ Padding(padding:const EdgeInsets.symmetric(vertical:20),child:Text(quiz[question].$1,style:TextStyle(fontSize:size))),
+ for(int i=0;i<quiz[question].$2.length;i++)
+ Padding(padding:const EdgeInsets.only(bottom:8),child:OutlinedButton(onPressed:answer!=null?null:()=>setState((){answer=i;if(i==quiz[question].$3)points+=10;}),child:Padding(padding:const EdgeInsets.all(12),child:Text(quiz[question].$2[i],style:const TextStyle(fontSize:20))))),
+ if(answer!=null)...[
+ Text(answer==quiz[question].$3?'¡Muy bien!':'Sigue aprendiendo',style:const TextStyle(fontSize:22)),
+ Text('Respuesta: ${quiz[question].$2[quiz[question].$3]} · ${quiz[question].$4}',style:const TextStyle(fontSize:20)),
+ FilledButton(onPressed:()=>setState((){question++;answer=null;}),child:const Text('Continuar'))
+ ]
+ ]else...[
+ Text('¡Desafío completado! $points de ${quiz.length*10} puntos',style:const TextStyle(fontSize:24)),
+ FilledButton(onPressed:()=>setState((){question=0;points=0;answer=null;}),child:const Text('Volver a jugar'))
+ ]]);
  int page=0; double size=22; final favorites=<String>{};
  TimeOfDay morning=const TimeOfDay(hour:6,minute:0), evening=const TimeOfDay(hour:21,minute:0);
  final verses=['Jehová es mi pastor; nada me faltará.','En lugares de delicados pastos me hará yacer: Junto á aguas de reposo me pastoreará.','Confortará mi alma; Guiárame por sendas de justicia por amor de su nombre.'];
@@ -15,13 +44,14 @@ class _DiosContigoState extends State<DiosContigo>{
  Widget link(String label,int target,IconData icon)=>Card(child:ListTile(leading:Icon(icon),title:Text(label,style:const TextStyle(fontSize:20)),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>page=target)));
  Future<void> time(bool am) async {final t=await showTimePicker(context:context,initialTime:am?morning:evening);if(t!=null&&mounted)setState((){if(am){morning=t;}else{evening=t;}});}
  @override Widget build(BuildContext context){
- final titles=['Inicio','Biblia','Oraciones','Frases','Favoritos','Ajustes'];
+ final titles=['Inicio','Biblia','Oraciones','Frases','Favoritos','Ajustes','Aprende jugando'];
  final children=<Widget>[
- if(page==0)...[const Text('¡Dios bendiga tu día!',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),const Text('Versículo del día · muestra'),entry(verses[day%verses.length]),link('Santa Biblia',1,Icons.menu_book),link('Oraciones de mañana y noche',2,Icons.wb_sunny),link('Frases de fe',3,Icons.auto_awesome)],
+ if(page==0)...[const Text('¡Dios bendiga tu día!',style:TextStyle(fontSize:28,fontWeight:FontWeight.bold)),const Text('Versículo del día · muestra'),entry(verses[day%verses.length]),link('Aprende jugando',6,Icons.emoji_events),link('Santa Biblia',1,Icons.menu_book),link('Oraciones de mañana y noche',2,Icons.wb_sunny),link('Frases de fe',3,Icons.auto_awesome)],
  if(page==1)...[const Text('Salmos 23:1–3 · RVR 1909 (muestra)'),for(final v in verses)entry(v)],
  if(page==2)...[const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
  if(page==3)...[const Text('Frase del día'),entry(phrases[day%phrases.length]),for(final p in phrases)entry(p)],
  if(page==4)...[if(favorites.isEmpty)const Text('Aún no tienes favoritos.'),for(final f in favorites.toList())entry(f)],
+ if(page==6)game(),
  if(page==5)...[Text('Tamaño de letra: ${size.round()}'),Slider(value:size,min:16,max:36,onChanged:(v)=>setState(()=>size=v)),ListTile(title:const Text('Hora de la mañana'),subtitle:Text(morning.format(context)),onTap:()=>time(true)),ListTile(title:const Text('Hora de la noche'),subtitle:Text(evening.format(context)),onTap:()=>time(false)),const Text('Ajustes de muestra: las notificaciones y el guardado permanente todavía no están activos.')]];
- return Theme(data:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff234638)),useMaterial3:true,scaffoldBackgroundColor:const Color(0xfffaf7ef)),child:Scaffold(appBar:AppBar(title:Text('Dios Contigo · ${titles[page]}'),actions:[IconButton(tooltip:'Ajustes',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.settings))]),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:children)),bottomNavigationBar:NavigationBar(selectedIndex:page==5?0:page,onDestinationSelected:(i)=>setState(()=>page=i),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.menu_book),label:'Biblia'),NavigationDestination(icon:Icon(Icons.wb_sunny),label:'Orar'),NavigationDestination(icon:Icon(Icons.auto_awesome),label:'Frases'),NavigationDestination(icon:Icon(Icons.favorite_border),label:'Favoritos')])));}
+ return Theme(data:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff234638)),useMaterial3:true,scaffoldBackgroundColor:const Color(0xfffaf7ef)),child:Scaffold(appBar:AppBar(title:Text('Dios Contigo · ${titles[page]}'),actions:[IconButton(tooltip:'Ajustes',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.settings))]),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:children)),bottomNavigationBar:NavigationBar(selectedIndex:page>=5?0:page,onDestinationSelected:(i)=>setState(()=>page=i),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.menu_book),label:'Biblia'),NavigationDestination(icon:Icon(Icons.wb_sunny),label:'Orar'),NavigationDestination(icon:Icon(Icons.auto_awesome),label:'Frases'),NavigationDestination(icon:Icon(Icons.favorite_border),label:'Favoritos')])));}
 }
