@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'bible.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 void main() => runApp(const MaterialApp(debugShowCheckedModeBanner:false, home: DiosContigo()));
 class DiosContigo extends StatefulWidget {
@@ -46,7 +47,7 @@ class _DiosContigoState extends State<DiosContigo>{
  ])));
  SharedPreferences? prefs;
  int streak=0;
- @override void initState(){super.initState();restore();}
+ @override void initState(){super.initState();restore();loadDailyVerse();}
  Future<void> restore() async {
  final p=await SharedPreferences.getInstance();
  if(!mounted)return;
@@ -70,20 +71,43 @@ class _DiosContigoState extends State<DiosContigo>{
  void toggleFavorite(String text){setState(()=>favorites.contains(text)?favorites.remove(text):favorites.add(text));prefs?.setStringList('favorites',favorites.toList());}
  int page=0; double size=22; final favorites=<String>{};
  TimeOfDay morning=const TimeOfDay(hour:6,minute:0), evening=const TimeOfDay(hour:21,minute:0);
- final verses=['Jehová es mi pastor; nada me faltará.','En lugares de delicados pastos me hará yacer: Junto á aguas de reposo me pastoreará.','Confortará mi alma; Guiárame por sendas de justicia por amor de su nombre.'];
+ String? dailyVerse, dailyReference;
+ Future<void> loadDailyVerse() async {
+   try {
+     final book = await BibleBook.load(day % bibleBookNames.length);
+     final chapterIndex = (day ~/ bibleBookNames.length) % book.chapters.length;
+     final chapter = book.chapters[chapterIndex];
+     final verse = chapter[(day ~/ 11) % chapter.length];
+     if (!mounted) return;
+     setState(() { dailyVerse = verse.text; dailyReference = '${book.name} ${chapterIndex+1}:${verse.number}'; });
+   } catch (_) {
+     if (mounted) setState(() { dailyVerse = null; dailyReference = null; });
+   }
+ }
  final prayers=['Señor, gracias por un nuevo amanecer. Guía mis pasos y bendice a mi familia. Amén.','Señor, gracias por este día. Concédenos una noche de paz. Amén.'];
  final phrases=['Que la paz de Dios acompañe cada paso de tu camino.','Hoy es una nueva oportunidad para agradecer.','Que Dios bendiga tu hogar y a toda tu familia.'];
  int get day=>DateTime.now().difference(DateTime(2020)).inDays;
  Widget entry(String text)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(text,style:TextStyle(fontSize:size,height:1.5)),Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Favorito',onPressed:()=>toggleFavorite(text),icon:Icon(favorites.contains(text)?Icons.favorite:Icons.favorite_border)))])));
  Widget link(String label,int target,IconData icon)=>Card(child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:9),leading:Container(width:48,height:48,decoration:BoxDecoration(color:const Color(0xffe4eee6),borderRadius:BorderRadius.circular(14)),child:Icon(icon,color:const Color(0xff234638),size:26)),title:Text(label,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w600)),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>page=target)));
  Widget streakCard()=>Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[const Icon(Icons.local_fire_department_rounded,color:Color(0xffa66a20),size:38),const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$streak días de constancia',style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold)),const Text('Un momento con Dios cada día.',style:TextStyle(fontSize:16))]))])));
- Widget verseCard()=>Card(color:const Color(0xff234638),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('PALABRA DEL DÍA',style:TextStyle(color:Color(0xfff0d99c),fontWeight:FontWeight.bold,letterSpacing:1.5)),const SizedBox(height:14),Text(verses[day%verses.length],style:TextStyle(color:Colors.white,fontSize:size+2,height:1.5,fontFamily:'serif')),const SizedBox(height:12),Row(children:[Expanded(child:Text('Salmos 23:${day%verses.length+1} · RVR 1909',style:const TextStyle(color:Color(0xfff0d99c),fontSize:16))),IconButton(tooltip:'Guardar versículo',onPressed:()=>toggleFavorite(verses[day%verses.length]),icon:Icon(favorites.contains(verses[day%verses.length])?Icons.favorite:Icons.favorite_border,color:Colors.white))])])));
+ Widget verseCard() {
+  final verse = dailyVerse;
+  final reference = dailyReference;
+  final favorite = '$reference — $verse';
+  return Card(color:const Color(0xff234638),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const Text('PALABRA DEL DÍA',style:TextStyle(color:Color(0xfff0d99c),fontWeight:FontWeight.bold,letterSpacing:1.5)),
+    const SizedBox(height:14),
+    Text(verse ?? 'Cargando palabra del día…',style:TextStyle(color:Colors.white,fontSize:size+2,height:1.5,fontFamily:'serif')),
+    if (verse != null && reference != null) Row(children:[Expanded(child:Text('$reference · RVR 1909',style:const TextStyle(color:Color(0xfff0d99c),fontSize:16))),
+      IconButton(tooltip:'Guardar versículo',onPressed:()=>toggleFavorite(favorite),icon:Icon(favorites.contains(favorite)?Icons.favorite:Icons.favorite_border,color:Colors.white))])
+  ])));
+ }
  Future<void> time(bool am) async {final t=await showTimePicker(context:context,initialTime:am?morning:evening);if(t!=null&&mounted)setState((){if(am){morning=t;}else{evening=t;}});}
  @override Widget build(BuildContext context){
  final titles=['Inicio','Biblia','Oraciones','Frases','Favoritos','Ajustes','Aprende jugando'];
  final children=<Widget>[
  if(page==0)...[Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:const Color(0xff183c32),borderRadius:BorderRadius.circular(24)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.menu_book,color:Color(0xffe5c477),size:36),SizedBox(height:12),Text('Dios bendiga tu día',style:TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('Lee, aprende y crece en la Palabra.',style:TextStyle(color:Color(0xffe5c477),fontSize:18))])),const SizedBox(height:12),streakCard(),verseCard(),moodPanel(),const Padding(padding:EdgeInsets.fromLTRB(4,18,4,6),child:Text('Tu espacio de fe',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold))),link('Aprende jugando',6,Icons.emoji_events),link('Santa Biblia',1,Icons.menu_book),link('Oraciones de mañana y noche',2,Icons.wb_sunny),link('Frases de fe',3,Icons.auto_awesome)],
- if(page==1)...[const Text('Salmos 23:1–3 · RVR 1909 (muestra)'),for(final v in verses)entry(v)],
+ if(page==1) BibleReader(fontSize:size,favorites:favorites,onFavorite:toggleFavorite),
  if(page==2)...[const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
  if(page==3)...[const Text('Frase del día'),entry(phrases[day%phrases.length]),for(final p in phrases)entry(p)],
  if(page==4)...[if(favorites.isEmpty)const Text('Aún no tienes favoritos.'),for(final f in favorites.toList())entry(f)],

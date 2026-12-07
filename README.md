@@ -1,9 +1,16 @@
 # Dios Contigo
-JM Apps Studios — Android / Flutter.
 
-Initial prototype: accessible daily devotional, Bible reader, favorites and settings. Sample content only; complete licensed Bible, persistence, notifications, cloud sync and AdMob are pending.
+Aplicación Flutter en español: Biblia Reina-Valera 1909 offline, devocionales, oraciones, frases, favoritos, racha y desafío de fe.
 
-## Run locally
-Install Flutter stable, run `flutter create --platforms=android --project-name dios_contigo .` (preserve existing source files), then `flutter pub get` and `flutter run`.
+## Versión en desarrollo: 0.2.0+2
+- Biblia de 66 libros y 1.189 capítulos empaquetada como recursos locales; 31.084 registros de versículos, según la edición digital referenciada. No se necesita acceso a Internet para leerlos.
+- Selección de libro y capítulo, navegación y favoritos por versículo.
+- Icono de Biblia negra en Android.
+- APK de depuración para pruebas, no firmada para Google Play. Audio, anuncios y notificaciones reales aún no integrados.
 
-No credentials belong in this public repository.
+## Texto y procedencia
+Reina-Valera 1909 es de dominio público. Datos digitales de [BibleAquifer/ReinaValera1909](https://github.com/BibleAquifer/ReinaValera1909/tree/04af3a44ba26524e18197fe6ba9042a3dd62a8ba), versión v2026-06-15. El README de la fuente indica [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); se atribuye la edición digital aquí y en la app. Se conservaron el texto, los números de versículo y los nombres de libros; se eliminaron solamente las etiquetas HTML de presentación y el espacio de separación.
+Los números y el orden son los de la fuente, no se rellena ningún versículo con otra traducción.
+
+## Compilación
+GitHub Actions ejecuta las pruebas de datos y verifica el empaquetado antes de subir la APK. El flujo genera el proyecto Android y aplica el icono. La prueba física de instalación y lectura sin datos móviles sigue siendo necesaria.

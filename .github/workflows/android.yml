@@ -19,9 +19,28 @@ jobs:
           channel: stable
       - name: Generate Android scaffold
         run: flutter create --platforms=android --project-name dios_contigo --org com.jmappstudios .
+      - name: Apply black Bible launcher icon
+        run: python3 scripts/brand_android.py
       - run: flutter pub get
+      - name: Verify complete offline Bible
+        run: flutter test test/bible_data_test.dart
       - run: flutter build apk --debug
+      - name: Verify APK packaged all 66 Bible files and icon
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("build/app/outputs/flutter-apk/app-debug.apk") as apk:
+              names = set(apk.namelist())
+              for i in range(1, 67):
+                  assert f"assets/flutter_assets/assets/bible/{i:02}.json" in names, i
+          PY
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | tee /tmp/apk-badging
+          grep -F 'versionName=' /tmp/apk-badging | grep -F "0.2.0"
+          "$AAPT" dump resources build/app/outputs/flutter-apk/app-debug.apk > /tmp/apk-resources
+          grep -F 'drawable/ic_bible' /tmp/apk-resources
       - uses: actions/upload-artifact@v4
         with:
-          name: Dios-Contigo-APK
+          name: Dios-Contigo-0.2.0-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
