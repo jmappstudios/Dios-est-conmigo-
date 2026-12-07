@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 void main() => runApp(const MaterialApp(debugShowCheckedModeBanner:false, home: DiosContigo()));
 class DiosContigo extends StatefulWidget {
  const DiosContigo({super.key});
@@ -24,15 +25,15 @@ class _DiosContigoState extends State<DiosContigo>{
  Text('Pregunta ${question+1} de ${quiz.length}'),
  Padding(padding:const EdgeInsets.symmetric(vertical:20),child:Text(quiz[question].$1,style:TextStyle(fontSize:size))),
  for(int i=0;i<quiz[question].$2.length;i++)
- Padding(padding:const EdgeInsets.only(bottom:8),child:OutlinedButton(onPressed:answer!=null?null:()=>setState((){answer=i;if(i==quiz[question].$3)points+=10;}),child:Padding(padding:const EdgeInsets.all(12),child:Text(quiz[question].$2[i],style:const TextStyle(fontSize:20))))),
+ Padding(padding:const EdgeInsets.only(bottom:8),child:OutlinedButton(onPressed:answer!=null?null:()=>setState((){answer=i;if(i==quiz[question].$3)points+=10;saveGame();}),child:Padding(padding:const EdgeInsets.all(12),child:Text(quiz[question].$2[i],style:const TextStyle(fontSize:20))))),
  if(answer!=null)...[
  Text(answer==quiz[question].$3?'¡Muy bien!':'Sigue aprendiendo',style:const TextStyle(fontSize:22)),
  Text('Respuesta: ${quiz[question].$2[quiz[question].$3]} · ${quiz[question].$4}',style:const TextStyle(fontSize:20)),
- FilledButton(onPressed:()=>setState((){question++;answer=null;}),child:const Text('Continuar'))
+ FilledButton(onPressed:()=>setState((){question++;answer=null;saveGame();}),child:const Text('Continuar'))
  ]
  ]else...[
  Text('¡Desafío completado! $points de ${quiz.length*10} puntos',style:const TextStyle(fontSize:24)),
- FilledButton(onPressed:()=>setState((){question=0;points=0;answer=null;}),child:const Text('Volver a jugar'))
+ FilledButton(onPressed:()=>setState((){question=0;points=0;answer=null;saveGame();}),child:const Text('Volver a jugar'))
  ]]);
  final moods=['Paz','Gratitud','Preocupación','Tristeza','Esperanza','Fortaleza'];
  final moodPrayers=['Señor, conserva tu paz en mi corazón. Amén.','Gracias, Señor, por las bendiciones de hoy. Amén.','Señor, ayúdame a confiar en ti ante mis preocupaciones. Amén.','Señor, acompáñame en mi tristeza y dame consuelo. Amén.','Señor, renueva mi esperanza cada día. Amén.','Señor, dame fuerzas para afrontar este día. Amén.'];
@@ -43,24 +44,48 @@ class _DiosContigoState extends State<DiosContigo>{
  Wrap(spacing:8,runSpacing:8,children:[for(int i=0;i<moods.length;i++) ChoiceChip(label:Text(moods[i],style:const TextStyle(fontSize:17)),selected:mood==i,onSelected:(v)=>setState(()=>mood=v?i:null))]),
  if(mood!=null) Padding(padding:const EdgeInsets.only(top:16),child:Text(moodPrayers[mood!],style:TextStyle(fontSize:size,height:1.5)))
  ])));
+ SharedPreferences? prefs;
+ int streak=0;
+ @override void initState(){super.initState();restore();}
+ Future<void> restore() async {
+ final p=await SharedPreferences.getInstance();
+ if(!mounted)return;
+ final now=DateTime.now();
+ final today=DateTime.utc(now.year,now.month,now.day).millisecondsSinceEpoch~/86400000;
+ final last=p.getInt('lastDay');
+ final old=p.getInt('streak')??0;
+ setState((){
+ prefs=p;
+ streak=last==today?old:last==today-1?old+1:1;
+ favorites.addAll(p.getStringList('favorites')??[]);
+ size=(p.getDouble('fontSize')??22).clamp(16.0,36.0).toDouble();
+ question=(p.getInt('question')??0).clamp(0,quiz.length).toInt();
+ points=p.getInt('points')??0;
+ answer=p.getInt('answer');
+ });
+ await p.setInt('lastDay',today);
+ await p.setInt('streak',streak);
+ }
+ void saveGame(){prefs?.setInt('question',question);prefs?.setInt('points',points);if(answer==null){prefs?.remove('answer');}else{prefs?.setInt('answer',answer!);}}
+ void toggleFavorite(String text){setState(()=>favorites.contains(text)?favorites.remove(text):favorites.add(text));prefs?.setStringList('favorites',favorites.toList());}
  int page=0; double size=22; final favorites=<String>{};
  TimeOfDay morning=const TimeOfDay(hour:6,minute:0), evening=const TimeOfDay(hour:21,minute:0);
  final verses=['Jehová es mi pastor; nada me faltará.','En lugares de delicados pastos me hará yacer: Junto á aguas de reposo me pastoreará.','Confortará mi alma; Guiárame por sendas de justicia por amor de su nombre.'];
  final prayers=['Señor, gracias por un nuevo amanecer. Guía mis pasos y bendice a mi familia. Amén.','Señor, gracias por este día. Concédenos una noche de paz. Amén.'];
  final phrases=['Que la paz de Dios acompañe cada paso de tu camino.','Hoy es una nueva oportunidad para agradecer.','Que Dios bendiga tu hogar y a toda tu familia.'];
  int get day=>DateTime.now().difference(DateTime(2020)).inDays;
- Widget entry(String text)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(text,style:TextStyle(fontSize:size,height:1.5)),Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Favorito',onPressed:()=>setState(()=>favorites.contains(text)?favorites.remove(text):favorites.add(text)),icon:Icon(favorites.contains(text)?Icons.favorite:Icons.favorite_border)))])));
+ Widget entry(String text)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(text,style:TextStyle(fontSize:size,height:1.5)),Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Favorito',onPressed:()=>toggleFavorite(text),icon:Icon(favorites.contains(text)?Icons.favorite:Icons.favorite_border)))])));
  Widget link(String label,int target,IconData icon)=>Card(child:ListTile(leading:Icon(icon),title:Text(label,style:const TextStyle(fontSize:20)),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>page=target)));
  Future<void> time(bool am) async {final t=await showTimePicker(context:context,initialTime:am?morning:evening);if(t!=null&&mounted)setState((){if(am){morning=t;}else{evening=t;}});}
  @override Widget build(BuildContext context){
  final titles=['Inicio','Biblia','Oraciones','Frases','Favoritos','Ajustes','Aprende jugando'];
  final children=<Widget>[
- if(page==0)...[Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:const Color(0xff183c32),borderRadius:BorderRadius.circular(24)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.menu_book,color:Color(0xffe5c477),size:36),SizedBox(height:12),Text('Dios bendiga tu día',style:TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('Lee, aprende y crece en la Palabra.',style:TextStyle(color:Color(0xffe5c477),fontSize:18))])),const Text('Versículo del día · muestra'),entry(verses[day%verses.length]),moodPanel(),link('Aprende jugando',6,Icons.emoji_events),link('Santa Biblia',1,Icons.menu_book),link('Oraciones de mañana y noche',2,Icons.wb_sunny),link('Frases de fe',3,Icons.auto_awesome)],
+ if(page==0)...[Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:const Color(0xff183c32),borderRadius:BorderRadius.circular(24)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.menu_book,color:Color(0xffe5c477),size:36),SizedBox(height:12),Text('Dios bendiga tu día',style:TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('Lee, aprende y crece en la Palabra.',style:TextStyle(color:Color(0xffe5c477),fontSize:18))])),const Text('Versículo del día · muestra'),entry(verses[day%verses.length]),Text('Racha diaria: $streak días',style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),moodPanel(),link('Aprende jugando',6,Icons.emoji_events),link('Santa Biblia',1,Icons.menu_book),link('Oraciones de mañana y noche',2,Icons.wb_sunny),link('Frases de fe',3,Icons.auto_awesome)],
  if(page==1)...[const Text('Salmos 23:1–3 · RVR 1909 (muestra)'),for(final v in verses)entry(v)],
  if(page==2)...[const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
  if(page==3)...[const Text('Frase del día'),entry(phrases[day%phrases.length]),for(final p in phrases)entry(p)],
  if(page==4)...[if(favorites.isEmpty)const Text('Aún no tienes favoritos.'),for(final f in favorites.toList())entry(f)],
  if(page==6)game(),
- if(page==5)...[Text('Tamaño de letra: ${size.round()}'),Slider(value:size,min:16,max:36,onChanged:(v)=>setState(()=>size=v)),ListTile(title:const Text('Hora de la mañana'),subtitle:Text(morning.format(context)),onTap:()=>time(true)),ListTile(title:const Text('Hora de la noche'),subtitle:Text(evening.format(context)),onTap:()=>time(false)),const Text('Ajustes de muestra: las notificaciones y el guardado permanente todavía no están activos.')]];
- return Theme(data:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff234638)),useMaterial3:true,scaffoldBackgroundColor:const Color(0xfffaf7ef)),child:Scaffold(appBar:AppBar(title:Text('Dios Contigo · ${titles[page]}'),actions:[IconButton(tooltip:'Ajustes',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.settings))]),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:children)),bottomNavigationBar:NavigationBar(selectedIndex:page>=5?0:page,onDestinationSelected:(i)=>setState(()=>page=i),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.menu_book),label:'Biblia'),NavigationDestination(icon:Icon(Icons.wb_sunny),label:'Orar'),NavigationDestination(icon:Icon(Icons.auto_awesome),label:'Frases'),NavigationDestination(icon:Icon(Icons.favorite_border),label:'Favoritos')])));}
+ if(page==5)...[Text('Tamaño de letra: ${size.round()}'),Slider(value:size,min:16,max:36,onChanged:(v){setState(()=>size=v);prefs?.setDouble('fontSize',v);}),ListTile(title:const Text('Hora de la mañana'),subtitle:Text(morning.format(context)),onTap:()=>time(true)),ListTile(title:const Text('Hora de la noche'),subtitle:Text(evening.format(context)),onTap:()=>time(false)),const Text('Las notificaciones todavía no están activas.')]];
+ return Theme(data:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff234638)),useMaterial3:true,scaffoldBackgroundColor:const Color(0xfffaf7ef)),child:Scaffold(appBar:AppBar(title:Text('Dios Contigo · ${titles[page]}'),actions:[IconButton(tooltip:'Ajustes',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.settings))]),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:prefs==null?[const Center(child:CircularProgressIndicator())]:children)),bottomNavigationBar:NavigationBar(selectedIndex:page>=5?0:page,onDestinationSelected:(i)=>setState(()=>page=i),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.menu_book),label:'Biblia'),NavigationDestination(icon:Icon(Icons.wb_sunny),label:'Orar'),NavigationDestination(icon:Icon(Icons.auto_awesome),label:'Frases'),NavigationDestination(icon:Icon(Icons.favorite_border),label:'Favoritos')])));}
 }
