@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import 'bible.dart';
+import 'bible_paper.dart';
+import 'prayers.dart';
 import 'device_media.dart';
 
 enum CardMoment {
@@ -17,9 +19,10 @@ enum CardMoment {
 }
 
 class DevotionalText {
-  const DevotionalText(this.verse, this.reference, {this.isScripture = true});
+  const DevotionalText(this.verse, this.reference, {this.isScripture = true, this.heading = 'Página de la Biblia'});
   final String verse, reference;
   final bool isScripture;
+  final String heading;
 
   String get favorite => isScripture ? '$reference — $verse' : verse;
 }
@@ -78,9 +81,11 @@ class DevotionalCards extends StatefulWidget {
     required this.date,
     required this.favorites,
     required this.toggleFavorite,
+    this.prayer,
   });
 
   final CardMoment moment;
+  final PrayerMoment? prayer;
   final DateTime? date;
   final Set<String> favorites;
   final ValueChanged<String> toggleFavorite;
@@ -94,14 +99,20 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
   final titleKey = GlobalKey();
   late CardMoment moment = widget.moment;
   late DateTime date = widget.date ?? DateTime.now();
+  late PrayerMoment? prayer = widget.prayer;
   late Future<DevotionalText> card = dailyCard();
   Timer? midnight;
   bool reflection = false;
   bool fromCollection = false;
 
-  Future<DevotionalText> dailyCard() => reflection
-      ? Future.value(reflectionFor(date))
-      : loadDevotional(devotionalFor(date, moment));
+  Future<DevotionalText> dailyCard() async {
+    final selectedPrayer = prayer;
+    if (selectedPrayer != null) {
+      final text = (await loadPrayers())[selectedPrayer]!;
+      return DevotionalText(text, 'Oración de hoy', isScripture: false, heading: selectedPrayer.title);
+    }
+    return reflection ? reflectionFor(date) : loadDevotional(devotionalFor(date, moment));
+  }
 
   @override
   void initState() {
@@ -139,6 +150,7 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
   void pickMoment(CardMoment option) {
     setState(() {
       moment = option;
+      prayer = null;
       reflection = false;
       fromCollection = false;
       card = dailyCard();
@@ -149,6 +161,7 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
     setState(() {
       reflection = false;
       fromCollection = true;
+      prayer = null;
       card = Future.value(verse);
     });
     final headingContext = titleKey.currentContext;
@@ -205,7 +218,7 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
             for (final option in CardMoment.values)
               ChoiceChip(
                 label: Text(option.label),
-                selected: !reflection && !fromCollection && moment == option,
+                selected: prayer == null && !reflection && !fromCollection && moment == option,
                 onSelected: sharing ? null : (_) => pickMoment(option),
               ),
             ChoiceChip(
@@ -213,6 +226,7 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
               selected: reflection,
               onSelected: sharing ? null : (_) => setState(() {
                 reflection = true;
+                prayer = null;
                 fromCollection = false;
                 card = dailyCard();
               }),
@@ -238,7 +252,7 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
                       key: boundaryKey,
                       child: Semantics(
                         image: true,
-                        label: 'Página de la Biblia. ${verse.verse} ${verse.reference}',
+                        label: '${verse.heading}. ${verse.verse} ${verse.reference}',
                         excludeSemantics: true,
                         child: _CardArt(moment: moment, verse: verse, variant: devotionalArtFor(date, moment)),
                       ),
@@ -323,7 +337,7 @@ class _CardArt extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              CustomPaint(painter: _BiblePaper(variant)),
+              CustomPaint(painter: BiblePaper(variant: variant, ornate: true)),
               Positioned(
                 top: 176, left: 76, right: 76,
                 child: Icon(ornaments[variant], size: 210, color: const Color(0x10704b2b)),
@@ -332,10 +346,10 @@ class _CardArt extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(49, 48, 40, 40),
                 child: Column(
                   children: [
-                    const Text(
-                      'Página de la Biblia',
+                    Text(
+                      verse.heading,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontFamily: 'serif', fontStyle: FontStyle.italic,
                         fontSize: 27, color: ink,
                       ),
@@ -394,56 +408,4 @@ class _CardArt extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _BiblePaper extends CustomPainter {
-  const _BiblePaper(this.variant);
-  final int variant;
-  static const paperTones = [
-    Color(0xfff3dfb8), Color(0xffeadcba), Color(0xffefd3b8), Color(0xffe9d5b0),
-    Color(0xfff1d5ad), Color(0xffe7ddbb), Color(0xffefdbbf),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    canvas.drawRect(bounds, Paint()..shader = RadialGradient(
-      center: Alignment(0.16, -0.12),
-      radius: 0.98,
-      colors: [const Color(0xfffff4d9), paperTones[variant], const Color(0xffb48a59)],
-      stops: [0, 0.70, 1],
-    ).createShader(bounds));
-
-    final fleck = Paint()..color = const Color(0x17794d24);
-    // A fixed grain keeps the printed texture identical in the preview and PNG.
-    var seed = 741 + 251 * variant;
-    double fraction() {
-      seed = (1664525 * seed + 1013904223) & 0xffffffff;
-      return seed / 4294967296;
-    }
-
-    for (var i = 0; i < 6800; i++) {
-      final point = Offset(fraction() * size.width, fraction() * size.height);
-      canvas.drawCircle(point, 0.12 + fraction() * 0.36, fleck);
-    }
-    final binding = Rect.fromLTWH(0, 0, 33, size.height);
-    canvas.drawRect(binding, Paint()..shader = const LinearGradient(
-      colors: [Color(0xff523218), Color(0x9b754822), Color(0x1687653e), Color(0x0087653e)],
-      stops: [0, 0.24, 0.65, 1],
-    ).createShader(binding));
-    final edge = Paint()
-      ..color = const Color(0x70704b2b)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTRB(15, 9, size.width - 10, size.height - 9),
-        const Radius.circular(5),
-      ),
-      edge,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_BiblePaper oldDelegate) => oldDelegate.variant != variant;
 }

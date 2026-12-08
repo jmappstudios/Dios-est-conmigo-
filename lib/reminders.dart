@@ -69,6 +69,7 @@ class _ReminderSettingsState extends State<ReminderSettings> with WidgetsBinding
         ])),
         OutlinedButton.icon(onPressed:busy?null:()=>test(0),icon:const Icon(Icons.notifications_active_outlined),label:const Text('Probar notificación ahora')),
         TextButton(onPressed:busy?null:()=>test(2),child:const Text('Probar la tarjeta de la tarde')),
+        TextButton(onPressed:busy?null:()=>test(1),child:const Text('Probar la oración nocturna')),
         if(!allowed)const Text('Las notificaciones necesitan permiso de Android.'),
         const Text('La hora es aproximada: Android puede retrasar avisos por ahorro de batería. No requiere alarmas exactas.'),
       ],

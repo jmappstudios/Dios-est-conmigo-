@@ -1,3 +1,4 @@
+import 'package:dios_contigo/prayers.dart';
 import 'package:dios_contigo/devotionals.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,5 +37,12 @@ void main() {
       }
       expect(devotionalArtFor(today, CardMoment.morning), isNot(devotionalArtFor(today, CardMoment.afternoon)));
     }
+  });
+  test('Morning, afternoon and evening have different offline prayers', () async {
+    final prayers = await loadPrayers();
+    expect(prayers.keys, unorderedEquals(PrayerMoment.values));
+    expect(prayers.values.toSet(), hasLength(3));
+    expect(prayers.values.every((text) => text.endsWith('Amén.')), isTrue);
+    expect((await rootBundle.load('assets/devotional/noche.jpg')).lengthInBytes, greaterThan(1000));
   });
 }

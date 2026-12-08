@@ -43,7 +43,7 @@ class MainActivity : FlutterActivity() {
     private fun receiveCard(intent: Intent) {
         val slot = intent.getIntExtra("devotionalSlot", -1)
         val date = intent.getLongExtra("devotionalDate", 0)
-        if ((slot == 0 || slot == 2) && date > 0) {
+        if (slot in 0..2 && date > 0) {
             pendingCard = mapOf("slot" to slot, "date" to date)
             intent.removeExtra("devotionalSlot")
             intent.removeExtra("devotionalDate")

@@ -257,7 +257,14 @@ class _GameHubState extends State<GameHub> {
     if(loading)return const Padding(padding:EdgeInsets.all(32),child:Column(children:[CircularProgressIndicator(),SizedBox(height:16),Text('Preparando una nueva aventura…')]));
     final questions=round;
     if(questions==null)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff193e45),Color(0xff2a6860)]),borderRadius:BorderRadius.circular(24)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.emoji_events_outlined,color:Color(0xfff5cd8a),size:40),SizedBox(height:12),Text('Reto de la Palabra',style:TextStyle(fontSize:30,color:Colors.white,fontWeight:FontWeight.bold)),Text('Explora, aprende y supera tu marca.',style:TextStyle(color:Colors.white,fontSize:16))])),
+      Card(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.emoji_events_outlined, color: colors.primary, size: 32),
+          const SizedBox(height: 12),
+          Text('Reto de la Palabra', style: Theme.of(context).textTheme.headlineMedium),
+        ]),
+      )),
       const SizedBox(height:20),const Text('Elige la duración',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
       Wrap(spacing:8,children:[for(final n in [15,25,40]) ChoiceChip(label:Text('$n preguntas'),selected:count==n,onSelected:(_)=>setState(()=>count=n))]),
       const SizedBox(height: 12),
@@ -282,7 +289,7 @@ class _GameHubState extends State<GameHub> {
       for(int i=0;i<names.length;i++) Card(child:ListTile(contentPadding:const EdgeInsets.all(16),leading:CircleAvatar(backgroundColor:colors.primaryContainer,child:Icon(icons[i])),title:Text(names[i],style:const TextStyle(fontSize:19,fontWeight:FontWeight.w700)),subtitle:Text('${subtitles[i]}\nRécord: ${widget.prefs.getInt('best$i')??0} aciertos'),trailing:const Icon(Icons.play_circle_outline),onTap:()=>start(i))),
     ]);
     if(index==questions.length)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      const Icon(Icons.emoji_events_rounded,color:Color(0xffa36b23),size:84),
+      Icon(Icons.emoji_events_rounded,color:colors.primary,size:84),
       Text('¡Camino completado!',textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineMedium),
       Text('$score de ${questions.length} aciertos',textAlign:TextAlign.center,style:const TextStyle(fontSize:26)),
       Text(newLevel ? 'Nivel ${GameLevel.values[unlocked].label} desbloqueado'

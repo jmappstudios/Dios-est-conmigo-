@@ -1,5 +1,7 @@
 
 import 'dart:convert';
+import 'bible_paper.dart';
+import 'bible_theme.dart';
 import 'bible_search.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
@@ -57,7 +59,7 @@ class _BibleReaderState extends State<BibleReader> {
   Future<void> search() async {
     await VerseAudio.stop();
     if (!mounted) return;
-    final match = await showSearch(context: context, delegate: BibleSearch());
+    final match = await showSearch(context: context, delegate: BibleSearch(bibleTheme(darkPage ? Brightness.dark : Brightness.light)));
     if (match != null && mounted) {
       navigate(match.$1, match.$2);
       setState(() => searchVerse = match.$3.number);
@@ -123,10 +125,12 @@ class _BibleReaderState extends State<BibleReader> {
     ]))))));
   }
   @override Widget build(BuildContext context) {
-    final paper=darkPage?const Color(0xff181e20):const Color(0xfffffdf7);
-    final ink=darkPage?const Color(0xfff3eee3):const Color(0xff222b2b);
-    final accent=darkPage?const Color(0xffdfbe86):const Color(0xff92642e);
-    return ColoredBox(color:paper,child:Column(children:[
+    final theme = bibleTheme(darkPage ? Brightness.dark : Brightness.light);
+    final ink = theme.colorScheme.onSurface;
+    final accent = theme.colorScheme.primary;
+    return Theme(data: theme, child: CustomPaint(
+      painter: BiblePaper(dark: darkPage),
+      child: Column(children: [
       Padding(padding:const EdgeInsets.fromLTRB(8,8,8,4),child:Row(children:[
         IconButton(tooltip:'Volver a inicio',onPressed:widget.onExit,icon:Icon(Icons.arrow_back,color:ink)),
         Expanded(child:InkWell(onTap:choose,borderRadius:BorderRadius.circular(12),child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -181,6 +185,6 @@ class _BibleReaderState extends State<BibleReader> {
         })),
         IconButton(tooltip:'Capítulo siguiente',onPressed:bookIndex==65&&chapterIndex==21?null:()=>move(1),icon:Icon(Icons.arrow_forward_ios,color:ink,size:19)),
       ])),
-    ]));
+    ])));
   }
 }

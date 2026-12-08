@@ -5,7 +5,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v062"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v07"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
@@ -65,10 +65,10 @@ def verify_notification():
     reveal("Las notificaciones necesitan permiso", scroll=True)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
     tap("Probar notificación ahora", scroll=True)
-    check_notification("Buenos días")
+    check_notification("Oración de la mañana")
     adb("shell", "cmd", "statusbar", "expand-notifications")
-    tap("Buenos días · Dios Contigo")
-    wait_for("Página de la Biblia.")
+    tap("Oración de la mañana")
+    wait_for("Oración de la mañana.")
     tap("Compartir imagen")
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
@@ -81,8 +81,17 @@ def verify_notification():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("Ajustes y recordatorios")
     tap("Probar la tarjeta de la tarde", scroll=True)
-    check_notification("Buenas tardes")
-    print("Both notifications posted, and the morning card opened the Android image chooser.")
+    check_notification("Oración de la tarde")
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    tap("Oración de la tarde")
+    wait_for("Oración de la tarde.")
+    tap("Ajustes y recordatorios")
+    tap("Probar la oración nocturna", scroll=True)
+    check_notification("Oración nocturna")
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    tap("Oración nocturna")
+    wait_for("Oración nocturna.")
+    print("Three illustrated prayer notifications opened their cards; the morning card opened the image chooser.")
 
 
 def check_notification(greeting):
@@ -90,7 +99,8 @@ def check_notification(greeting):
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         report = adb("shell", "dumpsys", "notification", "--noredact")
-        if f"pkg={PACKAGE}" in report and f"{greeting} · Dios Contigo" in report:
+        if (f"pkg={PACKAGE}" in report and greeting in report
+                and "BigPictureStyle" in report and "Amén" in report):
             print(f"Android 35 reported the optional test notification: {greeting}.")
             return
         time.sleep(1)
