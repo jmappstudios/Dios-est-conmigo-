@@ -40,7 +40,7 @@ class MainActivity : FlutterActivity() {
                     else if(enabled && !ReminderReceiver.allowed(this)) result.error("PERMISSION", "Activa las notificaciones en Android", null)
                     else { ReminderReceiver.configure(this, slot, enabled, hour, minute); result.success(null) }
                 }
-                "test" -> { if(ReminderReceiver.allowed(this)) { ReminderReceiver.notify(this, 0); result.success(true) } else result.success(false) }
+                "test" -> result.success(ReminderReceiver.notify(this, 0))
                 else -> result.notImplemented()
             }
         }

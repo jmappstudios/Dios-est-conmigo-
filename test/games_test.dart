@@ -29,4 +29,19 @@ void main(){
       for(final q in pool){expect(q.options.length,4);expect(q.options.toSet().length,4);expect(q.correct,inInclusiveRange(0,3));}
     }
   });
+  test('New canonical order mode supports a full round in both difficulties', () async {
+    for (final advanced in [false, true]) {
+      final pool = await questionsFor(4, Random(42), advanced: advanced);
+      expect(pool.map((q) => q.id).toSet().length, pool.length);
+      final played = pool.skip(5).map((q) => q.id).toSet();
+      final round = selectRound(pool, played, 40, Random(4));
+      expect(round.take(5).every((question) => !played.contains(question.id)), isTrue);
+      expect(round.skip(5).every((question) => played.contains(question.id)), isTrue);
+      for (final question in pool) {
+        expect(question.options, hasLength(4));
+        final ordered = question.reference.split(' → ');
+        expect(question.options[question.correct], question.prompt.contains('primero') ? ordered.first : ordered.last);
+      }
+    }
+  });
 }

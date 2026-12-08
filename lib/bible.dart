@@ -1,5 +1,6 @@
 
 import 'dart:convert';
+import 'bible_search.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -50,12 +51,24 @@ class _BibleReaderState extends State<BibleReader> {
   late bool darkPage = widget.prefs.getBool('readerDark') ?? false;
   final scroll = ScrollController();
   int? highlighted;
+  int? searchVerse;
+
+  Future<void> search() async {
+    await VerseAudio.stop();
+    if (!mounted) return;
+    final match = await showSearch(context: context, delegate: BibleSearch());
+    if (match != null && mounted) {
+      navigate(match.$1, match.$2);
+      setState(() => searchVerse = match.$3.number);
+    }
+  }
   @override void dispose() { VerseAudio.stop(); scroll.dispose(); super.dispose(); }
   void navigate(int b,int c) {
     VerseAudio.stop();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() {
       if (b != bookIndex) book = BibleBook.load(b);
-      bookIndex=b; chapterIndex=c; highlighted=null;
+      bookIndex=b; chapterIndex=c; highlighted=null; searchVerse=null;
     });
     widget.prefs.setInt('readerBook',b);
     widget.prefs.setInt('readerChapter',c);
@@ -69,7 +82,17 @@ class _BibleReaderState extends State<BibleReader> {
   }
   Future<void> speak(String text) async {
     try { await VerseAudio.speak(text); }
-    catch(e) {if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e is PlatformException ? e.message ?? 'Audio no disponible' : 'Audio no disponible')));}
+    catch (error) {
+      if (!mounted) return;
+      final message = error is PlatformException ? error.message : null;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 72),
+          content: Text(message ?? 'Audio no disponible'),
+        ));
+    }
   }
   Future<void> choose() async {
     int b=bookIndex;
@@ -77,19 +100,19 @@ class _BibleReaderState extends State<BibleReader> {
       padding:const EdgeInsets.all(20),child:SizedBox(height:MediaQuery.sizeOf(context).height*.70,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text('Explora la Biblia',style:Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height:12),
-        DropdownButtonFormField<int>(value:b,isExpanded:true,decoration:const InputDecoration(labelText:'Libro',border:OutlineInputBorder()),items:[for(int i=0;i<66;i++) DropdownMenuItem(value:i,child:Text(bibleBookNames[i]))],onChanged:(i){if(i!=null)change(()=>b=i);}),
+        DropdownButtonFormField<int>(initialValue:b,isExpanded:true,decoration:const InputDecoration(labelText:'Libro',border:OutlineInputBorder()),items:[for(int i=0;i<66;i++) DropdownMenuItem(value:i,child:Text(bibleBookNames[i]))],onChanged:(i){if(i!=null)change(()=>b=i);}),
         const SizedBox(height:14),Text(b<39?'Antiguo Testamento':'Nuevo Testamento'),const SizedBox(height:8),
         Expanded(child:GridView.builder(gridDelegate:const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent:62,mainAxisSpacing:8,crossAxisSpacing:8),itemCount:bibleChapterCounts[b],itemBuilder:(context,i)=>OutlinedButton(style:OutlinedButton.styleFrom(padding:EdgeInsets.zero,backgroundColor:b==bookIndex&&i==chapterIndex?Theme.of(context).colorScheme.primaryContainer:null),onPressed:()=>Navigator.pop(context,(b,i)),child:Text('${i+1}')))),
       ]))))));
     if(result!=null&&mounted)navigate(result.$1,result.$2);
   }
   Future<void> settings() async {
-    await showModalBottomSheet<void>(context:context,builder:(context)=>StatefulBuilder(builder:(context,change)=>SafeArea(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+    await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(context)=>StatefulBuilder(builder:(context,change)=>SafeArea(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Tu lectura',style:Theme.of(context).textTheme.headlineSmall),
       Text('Tamaño de letra: ${widget.fontSize.round()}'),Slider(value:widget.fontSize,min:16,max:36,onChanged:(v){widget.onFontSize(v);change((){});}),
       SwitchListTile(title:const Text('Papel oscuro'),value:darkPage,onChanged:(v){setState(()=>darkPage=v);widget.prefs.setBool('readerDark',v);change((){});}),
       const Text('Reina-Valera 1909 · 66 libros sin conexión. Audio: voz española instalada en Android. Texto de dominio público, edición digital BibleAquifer.'),
-    ])))));
+    ]))))));
   }
   @override Widget build(BuildContext context) {
     final paper=darkPage?const Color(0xff181e20):const Color(0xfffffdf7);
@@ -102,15 +125,23 @@ class _BibleReaderState extends State<BibleReader> {
           Text('${bibleBookNames[bookIndex]} ${chapterIndex+1}  ▾',style:TextStyle(color:ink,fontSize:19,fontWeight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),
           Text('RVR 1909 · Sin conexión',style:TextStyle(color:accent,fontSize:11)),
         ])))),
+        IconButton(tooltip:'Buscar en la Biblia',onPressed:search,icon:Icon(Icons.search,color:ink)),
         IconButton(tooltip:'Opciones de lectura',onPressed:settings,icon:Icon(Icons.tune,color:ink)),
       ])),
-      Divider(height:1,color:accent.withOpacity(.25)),
+      Divider(height:1,color:accent.withValues(alpha:.25)),
       Expanded(child:FutureBuilder<BibleBook>(future:book,builder:(context,snapshot){
         if(snapshot.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
         if(snapshot.hasError||!snapshot.hasData)return Center(child:TextButton(onPressed:()=>setState(()=>book=BibleBook.load(bookIndex)),child:const Text('Reintentar lectura')));
         final data=snapshot.data!;
-        final verses=data.chapters[chapterIndex];
-        return ListView.builder(controller:scroll,padding:const EdgeInsets.fromLTRB(22,22,22,26),itemCount:verses.length+1,itemBuilder:(context,i){
+        final chapter=data.chapters[chapterIndex];
+        final start = searchVerse == null ? 0 : chapter.indexWhere((verse) => verse.number == searchVerse);
+        final verses = start > 0 ? chapter.sublist(start) : chapter;
+        return ListView.builder(controller:scroll,padding:const EdgeInsets.fromLTRB(22,22,22,26),itemCount:verses.length+1+(start>0?1:0),itemBuilder:(context,position){
+          if(start>0 && position==0) return TextButton(
+            onPressed:()=>setState((){searchVerse=null; highlighted=null;}),
+            child:const Text('Ver desde el inicio del capítulo'),
+          );
+          final i = start>0 ? position-1 : position;
           if(i==verses.length)return Padding(padding:const EdgeInsets.only(top:16),child:Text('FIN DEL CAPÍTULO',textAlign:TextAlign.center,style:TextStyle(color:accent,letterSpacing:2,fontSize:11)));
           final verse=verses[i];
           final reference='${data.name} ${chapterIndex+1}:${verse.number}';
@@ -130,13 +161,13 @@ class _BibleReaderState extends State<BibleReader> {
           ])));
         });
       })),
-      Divider(height:1,color:accent.withOpacity(.25)),
+      Divider(height:1,color:accent.withValues(alpha:.25)),
       Padding(padding:const EdgeInsets.fromLTRB(8,6,8,8),child:Row(children:[
         IconButton(tooltip:'Capítulo anterior',onPressed:bookIndex==0&&chapterIndex==0?null:()=>move(-1),icon:Icon(Icons.arrow_back_ios_new,color:ink,size:19)),
         Expanded(child:FutureBuilder<BibleBook>(future:book,builder:(context,s){
           final ready=s.connectionState==ConnectionState.done&&s.hasData;
           return Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-            FilledButton.tonalIcon(onPressed:ready?()=>speak(s.data!.chapters[chapterIndex].map((v)=>v.text).join(' ')):null,icon:const Icon(Icons.play_arrow),label:const Text('Escuchar')),
+            IconButton.filledTonal(tooltip:'Escuchar capítulo',onPressed:ready?()=>speak(s.data!.chapters[chapterIndex].map((v)=>v.text).join(' ')):null,icon:const Icon(Icons.play_arrow)),
             IconButton(tooltip:'Detener audio',onPressed:()=>VerseAudio.stop(),icon:Icon(Icons.stop_circle_outlined,color:ink)),
           ]);
         })),

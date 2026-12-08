@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'bible.dart';
+import 'test_ad.dart';
 
 class PracticeQuestion {
   final String id, prompt, reference;
@@ -35,7 +36,7 @@ const facts = <(String,String,String,String,String,String)>[
  ('¿Quién fue llevado al cielo en un torbellino?','Elías','Eliseo','Isaías','Jeremías','2 Reyes 2:11'),
  ('¿Quién fue el primer rey de Israel?','Saúl','David','Salomón','Josías','1 Samuel 10:24'),
  ('¿Quién recibió el nombre Israel?','Jacob','Isaac','José','Abraham','Génesis 32:28'),
- ('¿Quién era el hermano de Abel?','Caín','Set','Noé','Enoc','Génesis 4:2'),
+ ('¿Quién mató a Abel?','Caín','Set','Noé','Enoc','Génesis 4:8'),
  ('¿Quién fue el padre de Juan el Bautista?','Zacarías','José','Simeón','Elí','Lucas 1:13'),
  ('¿Quién fue la madre de Juan el Bautista?','Elisabet','María','Ana','Marta','Lucas 1:57–60'),
  ('¿Quién fue la madre de Jesús?','María','Marta','Elisabet','Ana','Lucas 1:30–31'),
@@ -58,8 +59,18 @@ const facts = <(String,String,String,String,String,String)>[
  ('¿Quién fue enviado a Nínive?','Jonás','Joel','Abdías','Daniel','Jonás 3:2'),
  ('¿Quién fue la profetisa que juzgaba a Israel?','Débora','Ester','Rut','Noemí','Jueces 4:4'),
  ('¿Quién dio a luz a Isaac?','Sara','Rebeca','Raquel','Lea','Génesis 21:2–3'),
- ('¿Quién fue el primo y guardián de Ester?','Mardoqueo','Amán','Esdras','Nehemías','Ester 2:7'),
+ ('¿Quién crio a Ester como hija?','Mardoqueo','Amán','Esdras','Nehemías','Ester 2:7'),
  ('¿Quién era el recaudador de impuestos llamado por Jesús?','Mateo','Andrés','Felipe','Tomás','Mateo 9:9'),
+ ('¿Qué nombre recibió el lugar donde Jacob soñó con una escalera?','Betel','Siquem','Galaad','Hebrón','Génesis 28:19'),
+ ('¿Quién escondió a los mensajeros de Josué?','Rahab','Débora','Rut','Jael','Josué 2:1–6'),
+ ('¿Qué pidió Eliseo a Elías antes de que se separaran?','Una doble porción de su espíritu','Su carro','Un libro de la ley','Una corona','2 Reyes 2:9'),
+ ('¿Qué mujer hospedó a Pablo y sus compañeros tras ser bautizada?','Lidia','Priscila','Dorcas','Febe','Hechos 16:14–15'),
+ ('¿En qué ciudad fueron llamados cristianos por primera vez los discípulos?','Antioquía','Corinto','Éfeso','Damasco','Hechos 11:26'),
+ ('¿Quién encontró el libro de la ley en la casa de Jehová en tiempos de Josías?','Hilcías','Esdras','Nehemías','Jeremías','2 Reyes 22:8'),
+ ('¿Qué instrumento tocaba David para aliviar a Saúl?','Arpa','Trompeta','Pandero','Flauta','1 Samuel 16:23'),
+ ('¿En qué ciudad estaba Nehemías cuando recibió noticias de Jerusalén?','Susán','Babilonia','Jericó','Betel','Nehemías 1:1–3'),
+ ('¿A quién encontró Felipe leyendo al profeta Isaías?','A un etíope','A Cornelio','A un carcelero','A un sacerdote','Hechos 8:27–30'),
+ ('¿Quién era el gobernador romano al que Pablo apeló a César?','Festo','Félix','Pilato','Galión','Hechos 25:9–12'),
 ];
 
 PracticeQuestion shuffled(String id,String prompt,String correct,List<String> wrong,String reference,Random random) {
@@ -71,7 +82,20 @@ List<PracticeQuestion> selectRound(List<PracticeQuestion> pool,Set<String> used,
   final older=pool.where((q)=>used.contains(q.id)).toList()..shuffle(random);
   return [...fresh,...older].take(count).toList();
 }
-Future<List<PracticeQuestion>> questionsFor(int mode,Random random) async {
+Future<List<PracticeQuestion>> questionsFor(int mode,Random random,{bool advanced = false}) async {
+  if (mode == 4) {
+    return List.generate(bibleBookNames.length, (b) {
+      final last = (b >= 36 && b < 39) || b >= 63;
+      final others = List.generate(bibleBookNames.length, (i) => i)
+          .where((i) => (last ? i < b : i > b) && (!advanced || (i < 39) == (b < 39)))
+          .toList()..shuffle(random);
+      final books = [b, ...others.take(3)]..sort();
+      final position = last ? 'al final' : 'primero';
+      return shuffled('order$b', '¿Cuál de estos libros aparece $position en la RVR 1909?',
+          bibleBookNames[b], others.take(3).map((i) => bibleBookNames[i]).toList(),
+          books.map((i) => bibleBookNames[i]).join(' → '), random);
+    });
+  }
   final out=<PracticeQuestion>[];
   if(mode==0) {
     for(int i=0;i<facts.length;i++) {
@@ -103,12 +127,27 @@ Future<List<PracticeQuestion>> questionsFor(int mode,Random random) async {
     }
   }
   final allWords=vocabulary.toList();
+  final duplicateSources = <String, Set<int>>{};
+  if (mode == 3) {
+    final prompts = samples.map((sample) => sample.$3.text.toLowerCase()).toSet();
+    for (var b = 0; b < 66; b++) {
+      final book = await BibleBook.load(b);
+      for (final chapter in book.chapters) {
+        for (final verse in chapter) {
+          final text = verse.text.toLowerCase();
+          if (prompts.contains(text)) {
+            duplicateSources.putIfAbsent(text, () => {}).add(b);
+          }
+        }
+      }
+    }
+  }
   for(final sample in samples) {
     final (b,c,v)=sample;
     final ref='${bibleBookNames[b]} ${c+1}:${v.number}';
     final id='$b-$c-${v.number}';
     if(mode==3) {
-      final wrong=List.generate(66,(i)=>bibleBookNames[i]).where((n)=>n!=bibleBookNames[b]).toList()..shuffle(random);
+      final wrong=List.generate(66,(i)=>i).where((i)=>i!=b && !duplicateSources[v.text.toLowerCase()]!.contains(i) && (!advanced || (i<39)==(b<39))).map((i)=>bibleBookNames[i]).toList()..shuffle(random);
       out.add(shuffled(id,'¿En qué libro aparece?\n\n${v.text}',bibleBookNames[b],wrong.take(3).toList(),ref,random));
     } else {
       final matches=words.allMatches(v.text).toList();
@@ -130,33 +169,32 @@ class GameHub extends StatefulWidget {
 }
 class _GameHubState extends State<GameHub> {
   final random=Random();
-  final names=['Trivia bíblica','Verdadero o falso','Completa el versículo','Encuentra el libro'];
-  final icons=[Icons.lightbulb_outline,Icons.fact_check_outlined,Icons.draw_outlined,Icons.auto_stories_outlined];
-  final subtitles=['Personajes y acontecimientos','Pon a prueba lo que sabes','Encuentra la palabra que falta','Reconoce pasajes de los 66 libros'];
+  final names=['Trivia bíblica','Verdadero o falso','Completa el versículo','Encuentra el libro','Orden de los libros'];
+  final icons=[Icons.lightbulb_outline,Icons.fact_check_outlined,Icons.draw_outlined,Icons.auto_stories_outlined,Icons.sort];
+  final subtitles=['Personajes y acontecimientos','Pon a prueba lo que sabes','Encuentra la palabra que falta','Reconoce pasajes de los 66 libros','Identifica qué libro aparece primero'];
   int count=25, mode=0,index=0, score=0,streak=0,best=0;
   int? selected;
-  bool loading=false;
+  bool loading=false, advanced=false;
   List<PracticeQuestion>? round;
   String? error;
   Future<void> start(int m) async {
     setState((){mode=m;loading=true;error=null;round=null;});
     try{
-      final pool=await questionsFor(m,random);
+      final pool=await questionsFor(m,random,advanced:advanced);
       final used=(widget.prefs.getStringList('played$m')??[]).toSet();
       final next=selectRound(pool,used,count,random);
-      if(pool.where((q)=>!used.contains(q.id)).length<count)used.clear();
       if(next.isEmpty)throw StateError('No hay preguntas');
       if(!mounted)return;
       setState((){round=next;index=score=streak=0;selected=null;loading=false;best=widget.prefs.getInt('best$m')??0;});
-      // Remember presented questions as they are answered, not just loaded.
-      await widget.prefs.setStringList('played$m',used.toList());
     }catch(_){if(mounted)setState((){loading=false;error='No se pudieron cargar los desafíos. Intenta de nuevo.';});}
   }
   void answer(int i) {
     if(selected!=null)return;
     final q=round![index];
     setState((){selected=i;if(i==q.correct){score++;streak++;}else{streak=0;}});
-    final used=(widget.prefs.getStringList('played$mode')??[]).toSet()..add(q.id);
+    final used=(widget.prefs.getStringList('played$mode')??[]).toSet();
+    if (used.contains(q.id)) used.clear();
+    used.add(q.id);
     widget.prefs.setStringList('played$mode',used.toList());
     if(score>best){best=score;widget.prefs.setInt('best$mode',best);}
   }
@@ -168,6 +206,7 @@ class _GameHubState extends State<GameHub> {
       Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff193e45),Color(0xff2a6860)]),borderRadius:BorderRadius.circular(24)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.emoji_events_outlined,color:Color(0xfff5cd8a),size:40),SizedBox(height:12),Text('Reto de la Palabra',style:TextStyle(fontSize:30,color:Colors.white,fontWeight:FontWeight.bold)),Text('Explora, aprende y supera tu marca.',style:TextStyle(color:Colors.white,fontSize:16))])),
       const SizedBox(height:20),const Text('Elige la duración',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
       Wrap(spacing:8,children:[for(final n in [15,25,40]) ChoiceChip(label:Text('$n preguntas'),selected:count==n,onSelected:(_)=>setState(()=>count=n))]),
+      SwitchListTile(title:const Text('Distractores del mismo Testamento'),subtitle:const Text('Para encontrar y ordenar libros'),value:advanced,onChanged:(value)=>setState(()=>advanced=value)),
       if(error!=null)Text(error!),
       const SizedBox(height:14),
       for(int i=0;i<names.length;i++) Card(child:ListTile(contentPadding:const EdgeInsets.all(16),leading:CircleAvatar(backgroundColor:colors.primaryContainer,child:Icon(icons[i])),title:Text(names[i],style:const TextStyle(fontSize:19,fontWeight:FontWeight.w700)),subtitle:Text('${subtitles[i]}\nRécord: ${widget.prefs.getInt('best$i')??0} aciertos'),trailing:const Icon(Icons.play_circle_outline),onTap:()=>start(i))),
@@ -176,12 +215,13 @@ class _GameHubState extends State<GameHub> {
       const Icon(Icons.emoji_events_rounded,color:Color(0xffa36b23),size:84),
       Text('¡Camino completado!',textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineMedium),
       Text('$score de ${questions.length} aciertos',textAlign:TextAlign.center,style:const TextStyle(fontSize:26)),
+      const TestAd(),
       const SizedBox(height:20),FilledButton(onPressed:()=>start(mode),child:const Text('Nueva ronda')),TextButton(onPressed:()=>setState(()=>round=null),child:const Text('Otros desafíos')),
     ]);
     final q=questions[index];
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[IconButton(tooltip:'Volver a desafíos',onPressed:()=>setState(()=>round=null),icon:const Icon(Icons.arrow_back)),Expanded(child:Text(names[mode],style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700)))]),
-      Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text('Pregunta ${index+1} / ${questions.length}'),Text('✓ $score   •   Racha $streak')]),
+      Wrap(spacing:16,runSpacing:4,children:[Text('Pregunta ${index+1} / ${questions.length}'),Text('✓ $score   •   Racha $streak')]),
       const SizedBox(height:8),LinearProgressIndicator(value:(index+(selected==null?0:1))/questions.length,minHeight:8,borderRadius:BorderRadius.circular(8)),
       const SizedBox(height:22),Text(q.prompt,style:TextStyle(fontSize:widget.fontSize,height:1.45,fontWeight:FontWeight.w600)),
       const SizedBox(height:16),
