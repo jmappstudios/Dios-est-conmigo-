@@ -16,7 +16,6 @@ void main() {
     SharedPreferences.setMockInitialValues({'readerBook': 42, 'readerChapter': 2, 'fontSize': 36.0});
     final prefs = await SharedPreferences.getInstance();
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     final calls = <MethodCall>[];
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(VerseAudio.channel, (call) async {
@@ -48,6 +47,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Juan 3'), findsOneWidget);
     expect(tester.getSemantics(find.byTooltip('Capítulo siguiente')).getSemanticsData().tooltip, 'Capítulo siguiente');
+    semantics.dispose();
     await tester.tap(find.byTooltip('Escuchar capítulo'));
     await tester.pumpAndSettle();
     expect(calls.any((call) => call.method == 'speak' && (call.arguments['text'] as String).isNotEmpty), isTrue);
