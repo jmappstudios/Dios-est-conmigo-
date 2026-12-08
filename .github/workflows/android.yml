@@ -11,8 +11,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -50,7 +50,7 @@ jobs:
           grep -F 'drawable/ic_bible' /tmp/apk-resources
           "$AAPT" dump permissions build/app/outputs/flutter-apk/app-debug.apk | grep -F 'android.permission.POST_NOTIFICATIONS'
           "$AAPT" dump xmltree build/app/outputs/flutter-apk/app-debug.apk AndroidManifest.xml | grep -F 'com.jmappstudios.dios_contigo.ReminderReceiver'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Dios-Contigo-0.5.0-Pruebas-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
@@ -60,8 +60,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           name: Dios-Contigo-0.5.0-Pruebas-APK
           path: preview

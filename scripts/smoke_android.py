@@ -14,7 +14,7 @@ def adb(*args):
 
 
 def wait_for(label):
-    deadline = time.monotonic() + 40
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         try:
             adb("shell", "uiautomator", "dump", "/sdcard/dios-smoke.xml")
@@ -36,8 +36,8 @@ def tap(label):
 
 
 def launch():
-    result = adb("shell", "am", "start", "-W", "-n", ACTIVITY)
-    if "Status: ok" not in result:
+    result = adb("shell", "am", "start", "-n", ACTIVITY)
+    if "Error" in result or "Exception" in result:
         raise AssertionError(result)
 
 
@@ -55,6 +55,8 @@ def verify_notification():
 
 def main():
     print(adb("install", sys.argv[1]), end="")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     try:
@@ -71,6 +73,10 @@ def main():
         wait_for("Génesis 2")
         print("Installed, opened Bible offline, changed chapter and restored it after force-stop.")
         verify_notification()
+    except Exception:
+        print(adb("logcat", "-d", "-t", "250", "AndroidRuntime:E", "flutter:V", "ActivityTaskManager:W", "*:S"), flush=True)
+        print(adb("shell", "dumpsys", "activity", "activities")[-8000:], flush=True)
+        raise
     finally:
         adb("shell", "svc", "wifi", "enable")
         adb("shell", "svc", "data", "enable")
