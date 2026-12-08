@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'device_media.dart';
+import 'devotionals.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'bible.dart';
 import 'games.dart';
@@ -28,7 +31,50 @@ class _DiosContigoState extends State<DiosContigo>{
  ])));
  SharedPreferences? prefs;
  int streak=0;
- @override void initState(){super.initState();restore();loadDailyVerse();}
+ ThemeMode appearance = ThemeMode.system;
+ CardMoment cardMoment = CardMoment.morning;
+ DateTime cardDate = DateTime.now();
+ int notificationSerial = 0;
+
+ @override
+ void initState() {
+   super.initState();
+   reminderChannel.setMethodCallHandler((call) async {
+     if (call.method == 'cardAvailable') await readNotificationCard();
+   });
+   restore();
+   loadDailyVerse();
+ }
+
+ @override
+ void dispose() {
+   reminderChannel.setMethodCallHandler(null);
+   super.dispose();
+ }
+
+ Future<void> readNotificationCard() async {
+   try {
+     final request = await reminderChannel.invokeMapMethod<String, int>('takeCard');
+     final date = request?['date'];
+     if (!mounted || date == null) return;
+     setState(() {
+       page = 3;
+       cardMoment = request?['slot'] == 2 ? CardMoment.afternoon : CardMoment.morning;
+       cardDate = DateTime.fromMillisecondsSinceEpoch(date);
+       notificationSerial++;
+     });
+   } on MissingPluginException {
+     // The Android notification bridge is unavailable on other hosts.
+   } on PlatformException {
+     // The cards are still available through Frases.
+   }
+ }
+
+ void setAppearance(ThemeMode? mode) {
+   if (mode == null) return;
+   setState(() => appearance = mode);
+   prefs?.setString('appearance', mode.name);
+ }
  Future<void> restore() async {
  final p=await SharedPreferences.getInstance();
  if(!mounted)return;
@@ -38,10 +84,12 @@ class _DiosContigoState extends State<DiosContigo>{
  final old=p.getInt('streak')??0;
  setState((){
  prefs=p;
+ appearance = ThemeMode.values.asNameMap()[p.getString('appearance')] ?? ThemeMode.system;
  streak=last==today?old:last==today-1?old+1:1;
  favorites.addAll(p.getStringList('favorites')??[]);
  size=(p.getDouble('fontSize')??22).clamp(16.0,36.0).toDouble();
  });
+ await readNotificationCard();
  await p.setInt('lastDay',today);
  await p.setInt('streak',streak);
  }
@@ -88,15 +136,61 @@ class _DiosContigoState extends State<DiosContigo>{
    link('Santa Biblia',1,Icons.menu_book),
    link('Aprende jugando',6,Icons.emoji_events),
    link('Oraciones de mañana y noche',2,Icons.wb_sunny),
-   link('Frases de fe',3,Icons.auto_awesome),
+   link('Frases y tarjetas bíblicas',3,Icons.auto_awesome),
    const SizedBox(height: 12),
    streakCard(),
    moodPanel(),
  ],
- if(page==2)...[const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
- if(page==3)...[const Text('Frase del día'),entry(phrases[day%phrases.length]),for(final p in phrases)entry(p)],
+ if(page==2)...[const AmbientControls(),const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
+ if(page==3)...[
+   DevotionalCards(key: ValueKey(notificationSerial), moment: cardMoment, date: cardDate,
+     favorites: favorites, toggleFavorite: toggleFavorite),
+   const Divider(),
+   const Text('Reflexiones'),
+   for(final p in phrases)entry(p),
+ ],
  if(page==4)...[if(favorites.isEmpty)const Text('Aún no tienes favoritos.'),for(final f in favorites.toList())entry(f)],
  if(page==6 && prefs!=null)game(),
- if(page==5)...[Text('Tamaño de letra: ${size.round()}'),Slider(value:size,min:16,max:36,onChanged:changeSize),const Divider(),const ReminderSettings()]];
- return Theme(data:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff234638)),useMaterial3:true,scaffoldBackgroundColor:const Color(0xfffaf7ef),cardTheme:CardThemeData(elevation:0,margin:const EdgeInsets.symmetric(vertical:6),color:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),appBarTheme:const AppBarTheme(backgroundColor:Color(0xfffaf7ef),foregroundColor:Color(0xff183c32),centerTitle:false,titleTextStyle:TextStyle(color:Color(0xff183c32),fontSize:21,fontWeight:FontWeight.bold)),navigationBarTheme:const NavigationBarThemeData(backgroundColor:Colors.white,indicatorColor:Color(0xffdce9df),height:76)),child:page==1 && prefs!=null ? Scaffold(body:SafeArea(child:BibleReader(fontSize:size,favorites:favorites,onFavorite:toggleFavorite,onExit:()=>setState(()=>page=0),onFontSize:changeSize,prefs:prefs!))) : Scaffold(appBar:AppBar(title:Text(page==0?'Dios Contigo':titles[page]),actions:[IconButton(tooltip:'Ajustes y recordatorios',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.notifications_none_rounded))]),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:prefs==null?[const Center(child:CircularProgressIndicator())]:children)),bottomNavigationBar:NavigationBar(labelBehavior: MediaQuery.textScalerOf(context).scale(12)>16?NavigationDestinationLabelBehavior.alwaysHide:NavigationDestinationLabelBehavior.alwaysShow,selectedIndex:page==6?3:page==4?4:page==2?2:0,onDestinationSelected:(i)=>setState(()=>page=[0,1,2,6,4][i]),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.menu_book),label:'Biblia'),NavigationDestination(icon:Icon(Icons.wb_sunny),label:'Orar'),NavigationDestination(icon:Icon(Icons.emoji_events_outlined),label:'Juegos'),NavigationDestination(icon:Icon(Icons.favorite_border),label:'Favoritos')])));}
+ if(page==5)...[
+   DropdownButtonFormField<ThemeMode>(
+     initialValue: appearance,
+     decoration: const InputDecoration(labelText: 'Apariencia', border: OutlineInputBorder()),
+     items: const [
+       DropdownMenuItem(value: ThemeMode.system, child: Text('Como el sistema')),
+       DropdownMenuItem(value: ThemeMode.light, child: Text('Claro')),
+       DropdownMenuItem(value: ThemeMode.dark, child: Text('Oscuro')),
+     ],
+     onChanged: setAppearance,
+   ),
+   const SizedBox(height: 12),
+   Text('Tamaño de letra: ${size.round()}'),Slider(value:size,min:16,max:36,onChanged:changeSize),const Divider(),const ReminderSettings()]];
+ final dark = appearance == ThemeMode.dark ||
+     (appearance == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+ final colors = ColorScheme.fromSeed(
+   seedColor: const Color(0xff234638),
+   brightness: dark ? Brightness.dark : Brightness.light,
+ );
+ final background = dark ? const Color(0xff101a17) : const Color(0xfffaf7ef);
+ final theme = ThemeData(
+   colorScheme: colors,
+   scaffoldBackgroundColor: background,
+   cardTheme: CardThemeData(
+     elevation: 0,
+     margin: const EdgeInsets.symmetric(vertical: 6),
+     color: dark ? colors.surfaceContainer : Colors.white,
+     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+   ),
+   appBarTheme: AppBarTheme(backgroundColor: background, foregroundColor: colors.onSurface),
+   navigationBarTheme: NavigationBarThemeData(
+     backgroundColor: dark ? colors.surfaceContainer : Colors.white,
+     indicatorColor: colors.secondaryContainer,
+     height: 76,
+   ),
+ );
+ return PopScope(
+   canPop: page == 0,
+   onPopInvokedWithResult: (didPop, _) {
+     if (!didPop && page != 0) setState(() => page = 0);
+   },
+   child: Theme(data:theme,child:page==1 && prefs!=null ? Scaffold(body:SafeArea(child:BibleReader(fontSize:size,favorites:favorites,onFavorite:toggleFavorite,onExit:()=>setState(()=>page=0),onFontSize:changeSize,prefs:prefs!))) : Scaffold(appBar:AppBar(title:Text(page==0?'Dios Contigo':titles[page]),actions:[IconButton(tooltip:'Ajustes y recordatorios',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.notifications_none_rounded))]),body:SafeArea(child:ListView(key:ValueKey((page,notificationSerial)),padding:const EdgeInsets.all(16),children:prefs==null?[const Center(child:CircularProgressIndicator())]:children)),bottomNavigationBar:NavigationBar(labelBehavior: MediaQuery.textScalerOf(context).scale(12)>16?NavigationDestinationLabelBehavior.alwaysHide:NavigationDestinationLabelBehavior.alwaysShow,selectedIndex:page==6?3:page==4?4:page==2?2:0,onDestinationSelected:(i)=>setState(()=>page=[0,1,2,6,4][i]),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.menu_book),label:'Biblia'),NavigationDestination(icon:Icon(Icons.wb_sunny),label:'Orar'),NavigationDestination(icon:Icon(Icons.emoji_events_outlined),label:'Juegos'),NavigationDestination(icon:Icon(Icons.favorite_border),label:'Favoritos')]))));}
 }

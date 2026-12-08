@@ -48,7 +48,8 @@ class _BibleReaderState extends State<BibleReader> {
   late int bookIndex = (widget.prefs.getInt('readerBook') ?? 0).clamp(0,65).toInt();
   late int chapterIndex = (widget.prefs.getInt('readerChapter') ?? 0).clamp(0,bibleChapterCounts[bookIndex]-1).toInt();
   late Future<BibleBook> book = BibleBook.load(bookIndex);
-  late bool darkPage = widget.prefs.getBool('readerDark') ?? false;
+  bool? paperOverride;
+  bool get darkPage => paperOverride ?? widget.prefs.getBool('readerDark') ?? (Theme.of(context).brightness == Brightness.dark);
   final scroll = ScrollController();
   int? highlighted;
   int? searchVerse;
@@ -110,7 +111,14 @@ class _BibleReaderState extends State<BibleReader> {
     await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(context)=>StatefulBuilder(builder:(context,change)=>SafeArea(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Tu lectura',style:Theme.of(context).textTheme.headlineSmall),
       Text('Tamaño de letra: ${widget.fontSize.round()}'),Slider(value:widget.fontSize,min:16,max:36,onChanged:(v){widget.onFontSize(v);change((){});}),
-      SwitchListTile(title:const Text('Papel oscuro'),value:darkPage,onChanged:(v){setState(()=>darkPage=v);widget.prefs.setBool('readerDark',v);change((){});}),
+      SwitchListTile(title:const Text('Papel oscuro'),value:darkPage,onChanged:(v){setState(()=>paperOverride=v);widget.prefs.setBool('readerDark',v);change((){});}),
+      if(paperOverride != null || widget.prefs.containsKey('readerDark'))
+        TextButton(onPressed:() {
+          widget.prefs.remove('readerDark');
+          setState(()=>paperOverride=null);
+          change((){});
+        },child:const Text('Usar apariencia de la aplicación')),
+
       const Text('Reina-Valera 1909 · 66 libros sin conexión. Audio: voz española instalada en Android. Texto de dominio público, edición digital BibleAquifer.'),
     ]))))));
   }

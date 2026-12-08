@@ -23,7 +23,7 @@ ET.register_namespace("android", ns)
 tree = ET.parse(manifest)
 application = tree.getroot().find("application")
 assert application is not None
-application.set("{" + ns + "}label", "Dios Contigo" if production else "Dios Contigo 0.5 Pruebas")
+application.set("{" + ns + "}label", "Dios Contigo" if production else "Dios Contigo 0.6 Pruebas")
 application.set("{" + ns + "}icon", "@drawable/ic_bible")
 application.set("{" + ns + "}roundIcon", "@drawable/ic_bible")
 activity = application.find("activity")
@@ -57,7 +57,21 @@ ET.SubElement(intent, "action", {"{" + ns + "}name": "android.intent.action.TTS_
 activities = list(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
 assert len(activities) == 1, activities
 shutil.copyfile("branding/MainActivity.kt", activities[0])
-shutil.copyfile("branding/ReminderReceiver.kt", activities[0].parent / "ReminderReceiver.kt")
+for name in ("ReminderReceiver.kt", "DeviceMedia.kt"):
+    shutil.copyfile(Path("branding") / name, activities[0].parent / name)
+provider = ET.SubElement(application, "provider", {
+    f"{{{ns}}}name": "androidx.core.content.FileProvider",
+    f"{{{ns}}}authorities": "${applicationId}.cards",
+    f"{{{ns}}}exported": "false",
+    f"{{{ns}}}grantUriPermissions": "true",
+})
+ET.SubElement(provider, "meta-data", {
+    f"{{{ns}}}name": "android.support.FILE_PROVIDER_PATHS",
+    f"{{{ns}}}resource": "@xml/devotional_share",
+})
+share_paths = Path("android/app/src/main/res/xml/devotional_share.xml")
+share_paths.parent.mkdir(parents=True, exist_ok=True)
+share_paths.write_text('<paths><cache-path name="cards" path="devotional_share/"/></paths>', encoding="utf-8")
 for permission in ("android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED"):
     ET.SubElement(tree.getroot(), "uses-permission", {"{" + ns + "}name": permission})
 receiver = ET.SubElement(application, "receiver", {"{" + ns + "}name": "com.jmappstudios.dios_contigo.ReminderReceiver", "{" + ns + "}exported": "false"})
@@ -72,7 +86,7 @@ source = gradle.read_text(encoding="utf-8")
 if not production:
     source, count = re.subn(
         r'applicationId = "com\.jmappstudios\.dios_contigo"',
-        'applicationId = "com.jmappstudios.dios_contigo.preview.v05"',
+        'applicationId = "com.jmappstudios.dios_contigo.preview.v06"',
         source,
     )
     assert count == 1, "Expected exactly one applicationId"

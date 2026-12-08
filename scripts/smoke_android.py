@@ -5,7 +5,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v05"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v06"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
@@ -13,8 +13,8 @@ def adb(*args):
     return subprocess.check_output(["adb", *args], text=True, timeout=45)
 
 
-def wait_for(label):
-    deadline = time.monotonic() + 60
+def wait_for(label, timeout=60):
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
             adb("shell", "uiautomator", "dump", "/sdcard/dios-smoke.xml")
@@ -29,8 +29,13 @@ def wait_for(label):
     raise AssertionError(f"Android UI did not show {label!r}")
 
 
-def tap(label):
-    bounds = wait_for(label).attrib["bounds"]
+def tap(label, scroll=False):
+    try:
+        node = wait_for(label, timeout=8 if scroll else 60)
+    except AssertionError:
+        adb("shell", "input", "swipe", "240", "775", "240", "330", "350")
+        node = wait_for(label)
+    bounds = node.attrib["bounds"]
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", bounds))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
@@ -49,13 +54,34 @@ def verify_notification():
     tap("Ajustes y recordatorios")
     wait_for("Las notificaciones necesitan permiso")
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
-    tap("Probar notificación ahora")
+    tap("Probar notificación ahora", scroll=True)
+    check_notification("Buenos días")
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    tap("Buenos días · Dios Contigo")
+    wait_for("Tarjetas bíblicas")
+    tap("Compartir imagen")
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        activities = adb("shell", "dumpsys", "activity", "activities")
+        if "ChooserActivity" in activities:
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("The Android image chooser did not open")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Ajustes y recordatorios")
+    tap("Probar la tarjeta de la tarde", scroll=True)
+    check_notification("Buenas tardes")
+    print("Both notifications posted, and the morning card opened the Android image chooser.")
+
+
+def check_notification(greeting):
     # Posting crosses the Flutter channel and Android notification service.
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         report = adb("shell", "dumpsys", "notification", "--noredact")
-        if f"pkg={PACKAGE}" in report and "Buenos días · Dios Contigo" in report:
-            print("Android 35 reported the optional test notification.")
+        if f"pkg={PACKAGE}" in report and f"{greeting} · Dios Contigo" in report:
+            print(f"Android 35 reported the optional test notification: {greeting}.")
             return
         time.sleep(1)
     print("\n".join(line for line in report.splitlines() if PACKAGE in line))

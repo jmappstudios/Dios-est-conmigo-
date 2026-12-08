@@ -22,7 +22,7 @@ void main() {
     });
     await tester.pumpWidget(const MaterialApp(home:Scaffold(body:SingleChildScrollView(child:ReminderSettings()))));
     await tester.pumpAndSettle();
-    expect(find.byType(SwitchListTile),findsNWidgets(2));
+    expect(find.byType(SwitchListTile),findsNWidgets(3));
     await tester.tap(find.byType(SwitchListTile).first);
     await tester.pumpAndSettle();
     expect(calls,containsAllInOrder(['status','permission','configure','status']));

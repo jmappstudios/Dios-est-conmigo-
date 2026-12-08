@@ -2,6 +2,7 @@ package com.jmappstudios.dios_contigo
 
 import android.speech.tts.TextToSpeech
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.content.pm.PackageManager
 import io.flutter.embedding.android.FlutterActivity
@@ -11,6 +12,25 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var tts: TextToSpeech? = null
     private var ready = false
+    private var media: DeviceMedia? = null
+    private var reminders: MethodChannel? = null
+    private var pendingCard: Map<String, Number>? = null
+
+    private fun receiveCard(intent: Intent) {
+        val slot = intent.getIntExtra("devotionalSlot", -1)
+        val date = intent.getLongExtra("devotionalDate", 0)
+        if ((slot == 0 || slot == 2) && date > 0) {
+            pendingCard = mapOf("slot" to slot, "date" to date)
+            intent.removeExtra("devotionalSlot")
+            intent.removeExtra("devotionalDate")
+            reminders?.invokeMethod("cardAvailable", null)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveCard(intent)
+    }
     private var permissionResult: MethodChannel.Result? = null
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -20,9 +40,22 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        for(slot in 0..1) ReminderReceiver.schedule(this, slot)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.jmappstudios.dios_contigo/reminders").setMethodCallHandler { call, result ->
+        receiveCard(intent)
+        for (slot in 0..2) ReminderReceiver.schedule(this, slot)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        media = runCatching { DeviceMedia(this) }.getOrNull()
+        MethodChannel(messenger, "com.jmappstudios.dios_contigo/media").setMethodCallHandler { call, result ->
+            val player = media
+            if (player == null) result.error("MEDIA", "El servicio multimedia no está disponible.", null)
+            else player.handle(call, result)
+        }
+        reminders = MethodChannel(messenger, "com.jmappstudios.dios_contigo/reminders")
+        reminders?.setMethodCallHandler { call, result ->
             when(call.method) {
+                "takeCard" -> {
+                    result.success(pendingCard)
+                    pendingCard = null
+                }
                 "status" -> result.success(ReminderReceiver.status(this))
                 "permission" -> {
                     if (ReminderReceiver.allowed(this)) result.success(true)
@@ -36,11 +69,15 @@ class MainActivity : FlutterActivity() {
                     val hour = call.argument<Int>("hour") ?: -1
                     val minute = call.argument<Int>("minute") ?: -1
                     val enabled = call.argument<Boolean>("enabled") ?: false
-                    if(slot !in 0..1 || hour !in 0..23 || minute !in 0..59) result.error("INVALID", "Horario inválido", null)
+                    if(slot !in 0..2 || hour !in 0..23 || minute !in 0..59) result.error("INVALID", "Horario inválido", null)
                     else if(enabled && !ReminderReceiver.allowed(this)) result.error("PERMISSION", "Activa las notificaciones en Android", null)
                     else { ReminderReceiver.configure(this, slot, enabled, hour, minute); result.success(null) }
                 }
-                "test" -> result.success(ReminderReceiver.notify(this, 0))
+                "test" -> {
+                    val slot = call.arguments as? Int ?: 0
+                    if (slot in 0..2) result.success(ReminderReceiver.notify(this, slot))
+                    else result.error("INVALID", "Horario inválido", null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -87,11 +124,16 @@ class MainActivity : FlutterActivity() {
         }
     }
     override fun onStop() {
+        media?.stopAmbient()
         tts?.stop()
         super.onStop()
     }
     override fun onDestroy() {
         ready = false
+        media?.close()
+        media = null
+        reminders?.setMethodCallHandler(null)
+        reminders = null
         tts?.stop()
         tts?.shutdown()
         tts = null
