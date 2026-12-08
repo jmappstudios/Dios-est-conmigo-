@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dios_contigo/bible.dart';
 import 'package:dios_contigo/main.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +25,17 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(VerseAudio.channel, null));
+    // Use a small fixture so this widget check runs inside Flutter's fake clock.
+    final json = jsonEncode({
+      'name': 'Juan',
+      'chapters': List.generate(4, (i) => [[1, 'Texto de prueba ${i + 1}']]),
+    });
+    final data = ByteData.sublistView(Uint8List.fromList(utf8.encode(json)));
+    messenger.setMockMessageHandler('flutter/assets', (_) async => data);
+    addTearDown(() {
+      rootBundle.clear();
+      messenger.setMockMessageHandler('flutter/assets', null);
+    });
     await tester.pumpWidget(MaterialApp(
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
@@ -30,25 +43,24 @@ void main() {
       ),
       home: const DiosContigo(),
     ));
-    await tester.runAsync(() async {
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(NavigationDestination).at(1));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Juan 3'), findsOneWidget);
-      expect(find.bySemanticsLabel('Capítulo siguiente'), findsOneWidget);
-      await tester.tap(find.byTooltip('Escuchar capítulo'));
-      await tester.pumpAndSettle();
-      expect(calls.any((call) => call.method == 'speak' && (call.arguments['text'] as String).isNotEmpty), isTrue);
-      expect(find.text('Descarga una voz en español.'), findsOneWidget);
-      await tester.tap(find.byTooltip('Capítulo siguiente'));
-      await tester.pumpAndSettle();
-      expect(prefs.getInt('readerChapter'), 3);
-      await tester.tap(find.byTooltip('Volver a inicio'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(NavigationDestination).at(1));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Juan 4'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Juan 3'), findsOneWidget);
+    expect(tester.getSemantics(find.byTooltip('Capítulo siguiente')).getSemanticsData().tooltip, 'Capítulo siguiente');
+    await tester.tap(find.byTooltip('Escuchar capítulo'));
+    await tester.pumpAndSettle();
+    expect(calls.any((call) => call.method == 'speak' && (call.arguments['text'] as String).isNotEmpty), isTrue);
+    expect(find.text('Descarga una voz en español.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Capítulo siguiente'));
+    await tester.pumpAndSettle();
+    expect(prefs.getInt('readerChapter'), 3);
+    await tester.tap(find.byTooltip('Volver a inicio'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Juan 4'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
   });
 }

@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, feature/audio-minijuegos, codex/finalizar-app, codex/dios-contigo-0.5]
+    branches: [main, feature/audio-minijuegos, codex/finalizar-app]
   pull_request:
     branches: [codex/finalizar-app]
   workflow_dispatch:
@@ -32,11 +32,12 @@ jobs:
       - name: Verify APK packaged all 66 Bible files and icon
         run: |
           python3 - <<'PY'
+          import pathlib
           import zipfile
           with zipfile.ZipFile("build/app/outputs/flutter-apk/app-debug.apk") as apk:
-              names = set(apk.namelist())
               for i in range(1, 67):
-                  assert f"assets/flutter_assets/assets/bible/{i:02}.json" in names, i
+                  path = f"assets/bible/{i:02}.json"
+                  assert apk.read(f"assets/flutter_assets/{path}") == pathlib.Path(path).read_bytes(), path
           PY
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | tee /tmp/apk-badging
@@ -54,3 +55,27 @@ jobs:
           name: Dios-Contigo-0.5.0-Pruebas-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Dios-Contigo-0.5.0-Pruebas-APK
+          path: preview
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and test offline on Android 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: python3 scripts/smoke_android.py preview/app-debug.apk

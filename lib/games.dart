@@ -84,12 +84,15 @@ List<PracticeQuestion> selectRound(List<PracticeQuestion> pool,Set<String> used,
 }
 Future<List<PracticeQuestion>> questionsFor(int mode,Random random,{bool advanced = false}) async {
   if (mode == 4) {
-    return List.generate(bibleBookNames.length - 3, (b) {
+    return List.generate(bibleBookNames.length, (b) {
+      final last = (b >= 36 && b < 39) || b >= 63;
       final others = List.generate(bibleBookNames.length, (i) => i)
-          .where((i) => i > b && (!advanced || (i < 39) == (b < 39) || b >= 36)).toList()..shuffle(random);
+          .where((i) => (last ? i < b : i > b) && (!advanced || (i < 39) == (b < 39)))
+          .toList()..shuffle(random);
       final books = [b, ...others.take(3)]..sort();
-      return shuffled('order$b', '¿Cuál de estos libros aparece primero en la RVR 1909?',
-          bibleBookNames[books.first], books.skip(1).map((i) => bibleBookNames[i]).toList(),
+      final position = last ? 'al final' : 'primero';
+      return shuffled('order$b', '¿Cuál de estos libros aparece $position en la RVR 1909?',
+          bibleBookNames[b], others.take(3).map((i) => bibleBookNames[i]).toList(),
           books.map((i) => bibleBookNames[i]).join(' → '), random);
     });
   }

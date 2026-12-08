@@ -43,7 +43,11 @@ ET.SubElement(application, "meta-data", {
 if production:
     tools_ns = "http://schemas.android.com/tools"
     ET.register_namespace("tools", tools_ns)
-    for permission in ("com.google.android.gms.permission.AD_ID", "android.permission.ACCESS_ADSERVICES_AD_ID",
+    ET.SubElement(application, "provider", {
+        f"{{{ns}}}name": "com.google.android.gms.ads.MobileAdsInitProvider",
+        f"{{{tools_ns}}}node": "remove",
+    })
+    for permission in ("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "com.google.android.gms.permission.AD_ID", "android.permission.ACCESS_ADSERVICES_AD_ID",
                        "android.permission.ACCESS_ADSERVICES_ATTRIBUTION", "android.permission.ACCESS_ADSERVICES_TOPICS"):
         ET.SubElement(tree.getroot(), "uses-permission", {
             f"{{{ns}}}name": permission, f"{{{tools_ns}}}node": "remove",
@@ -83,6 +87,11 @@ else:
     }
 
     buildTypes {""")
+source = source.replace(
+    "            // TODO: Add your own signing config for the release build.\n"
+    "            // Signing with the debug keys for now, so `flutter run --release` works.\n",
+    "",
+)
 assert source.count('signingConfig = signingConfigs.getByName("debug")') == 1
 source = source.replace(
     'signingConfig = signingConfigs.getByName("debug")',

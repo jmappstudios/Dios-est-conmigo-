@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'bible.dart';
 import 'games.dart';
 import 'reminders.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-void main() => runApp(const MaterialApp(debugShowCheckedModeBanner:false, home: DiosContigo()));
+void main() => runApp(const MaterialApp(
+  debugShowCheckedModeBanner: false,
+  locale: Locale('es'),
+  supportedLocales: [Locale('es')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  home: DiosContigo(),
+));
 class DiosContigo extends StatefulWidget {
  const DiosContigo({super.key});
  @override State<DiosContigo> createState()=>_DiosContigoState();
@@ -75,7 +82,17 @@ class _DiosContigoState extends State<DiosContigo>{
  @override Widget build(BuildContext context){
  final titles=['Inicio','Biblia','Oraciones','Frases','Favoritos','Ajustes','Aprende jugando'];
  final children=<Widget>[
- if(page==0)...[Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff163e3c),Color(0xff356a61)]),borderRadius:BorderRadius.circular(24)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.menu_book,color:Color(0xffe5c477),size:36),SizedBox(height:12),Text('Dios bendiga tu día',style:TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('Lee, aprende y crece en la Palabra.',style:TextStyle(color:Color(0xffe5c477),fontSize:18))])),const SizedBox(height:12),verseCard(),streakCard(),moodPanel(),const Padding(padding:EdgeInsets.fromLTRB(4,18,4,6),child:Text('Tu espacio de fe',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold))),link('Santa Biblia',1,Icons.menu_book),link('Aprende jugando',6,Icons.emoji_events),link('Oraciones de mañana y noche',2,Icons.wb_sunny),link('Frases de fe',3,Icons.auto_awesome)],
+ if(page==0)...[
+   verseCard(),
+   const SizedBox(height: 12),
+   link('Santa Biblia',1,Icons.menu_book),
+   link('Aprende jugando',6,Icons.emoji_events),
+   link('Oraciones de mañana y noche',2,Icons.wb_sunny),
+   link('Frases de fe',3,Icons.auto_awesome),
+   const SizedBox(height: 12),
+   streakCard(),
+   moodPanel(),
+ ],
  if(page==2)...[const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
  if(page==3)...[const Text('Frase del día'),entry(phrases[day%phrases.length]),for(final p in phrases)entry(p)],
  if(page==4)...[if(favorites.isEmpty)const Text('Aún no tienes favoritos.'),for(final f in favorites.toList())entry(f)],

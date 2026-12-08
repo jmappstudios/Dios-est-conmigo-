@@ -39,7 +39,8 @@ void main(){
       expect(round.skip(5).every((question) => played.contains(question.id)), isTrue);
       for (final question in pool) {
         expect(question.options, hasLength(4));
-        expect(question.options[question.correct], question.reference.split(' → ').first);
+        final ordered = question.reference.split(' → ');
+        expect(question.options[question.correct], question.prompt.contains('primero') ? ordered.first : ordered.last);
       }
     }
   });

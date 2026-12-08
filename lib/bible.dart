@@ -65,6 +65,7 @@ class _BibleReaderState extends State<BibleReader> {
   @override void dispose() { VerseAudio.stop(); scroll.dispose(); super.dispose(); }
   void navigate(int b,int c) {
     VerseAudio.stop();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() {
       if (b != bookIndex) book = BibleBook.load(b);
       bookIndex=b; chapterIndex=c; highlighted=null; searchVerse=null;
@@ -81,7 +82,17 @@ class _BibleReaderState extends State<BibleReader> {
   }
   Future<void> speak(String text) async {
     try { await VerseAudio.speak(text); }
-    catch(e) {if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e is PlatformException ? e.message ?? 'Audio no disponible' : 'Audio no disponible')));}
+    catch (error) {
+      if (!mounted) return;
+      final message = error is PlatformException ? error.message : null;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 72),
+          content: Text(message ?? 'Audio no disponible'),
+        ));
+    }
   }
   Future<void> choose() async {
     int b=bookIndex;
