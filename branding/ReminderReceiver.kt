@@ -31,7 +31,8 @@ class ReminderReceiver : BroadcastReceiver() {
         private fun prefs(context: Context) = context.getSharedPreferences("daily_reminders", Context.MODE_PRIVATE)
         fun allowed(context: Context): Boolean {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            return (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            return (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE) &&
+                (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
                 (Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled())
         }
         fun configure(context: Context, slot: Int, enabled: Boolean, hour: Int, minute: Int) {
@@ -50,18 +51,20 @@ class ReminderReceiver : BroadcastReceiver() {
             val pending = PendingIntent.getBroadcast(context, slot, Intent(context, ReminderReceiver::class.java).setAction(ACTION).putExtra("slot", slot), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             alarm.cancel(pending)
             if (!p.getBoolean("enabled$slot", false)) return
-            val time = Calendar.getInstance().apply {
+            fun localTime(dayOffset: Int) = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, dayOffset)
                 set(Calendar.HOUR_OF_DAY, p.getInt("hour$slot", if (slot == 0) 6 else 21))
                 set(Calendar.MINUTE, p.getInt("minute$slot", 0))
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
-                if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
             }
+            val today = localTime(0)
+            val time = if (today.timeInMillis > System.currentTimeMillis()) today else localTime(1)
             if (Build.VERSION.SDK_INT >= 23) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time.timeInMillis, pending)
             else alarm.set(AlarmManager.RTC_WAKEUP, time.timeInMillis, pending)
         }
-        fun notify(context: Context, slot: Int) {
-            if (!allowed(context)) return
+        fun notify(context: Context, slot: Int): Boolean {
+            if (!allowed(context)) return false
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL, "Oración diaria", NotificationManager.IMPORTANCE_DEFAULT))
             val open = PendingIntent.getActivity(context, 20 + slot, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -70,6 +73,7 @@ class ReminderReceiver : BroadcastReceiver() {
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
             manager.notify(100 + slot, builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(message)
                 .setStyle(Notification.BigTextStyle().bigText(message)).setContentIntent(open).setAutoCancel(true).build())
+            return true
         }
     }
 }

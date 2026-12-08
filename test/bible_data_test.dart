@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dios_contigo/bible.dart';
+import 'package:dios_contigo/bible_search.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -27,5 +28,12 @@ void main() {
     expect(verses, 31084);
     final genesis = await BibleBook.load(0);
     expect(genesis.chapters.first.first.text, 'EN el principio crió Dios los cielos y la tierra.');
+  });
+  test('Search finds offline passages by unaccented reference and text', () async {
+    final byReference = await searchBible('Genesis 1:1');
+    expect(byReference.single.$3.text, 'EN el principio crió Dios los cielos y la tierra.');
+    final byText = await searchBible('crio Dios los cielos');
+    expect(byText.any((match) => match.$1 == 0 && match.$2 == 0 && match.$3.number == 1), isTrue);
+    expect(await searchBible('Génesis 1:999'), isEmpty);
   });
 }

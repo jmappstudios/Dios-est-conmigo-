@@ -1,26 +1,38 @@
 # Dios Contigo
 
-Aplicación Flutter en español: Biblia Reina-Valera 1909 offline, devocionales, oraciones, frases, favoritos, racha y desafío de fe.
+Aplicación Android en español de Juan Mejía. Incluye Biblia Reina-Valera 1909, palabra del día, oraciones, frases, favoritos, racha, juegos y recordatorios locales.
 
-## Versión en desarrollo: 0.3.1+4
-- Biblia de 66 libros y 1.189 capítulos empaquetada como recursos locales; 31.084 registros de versículos, según la edición digital referenciada. No se necesita acceso a Internet para leerlos.
-- Selección de libro y capítulo, navegación y favoritos por versículo.
-- Icono de Biblia negra en Android.
-- APK de depuración para pruebas, no firmada para Google Play. Audio por versículo con voz local en español; requiere una voz instalada en Android. Dos minijuegos adicionales (verdadero/falso y completa el versículo). Anuncios y notificaciones reales aún no integrados.
+## Vista previa 0.5.0+6
+
+- Lector editorial con 66 libros, 1.189 capítulos y 31.084 versículos incluidos. Guarda el último capítulo y busca por texto o referencia. Toca un versículo para guardarlo, copiarlo o escucharlo.
+- Audio local por versículo o capítulo. Instala una voz española sin conexión en los ajustes de texto a voz de Android. La app avisa si Android no encuentra una voz apta.
+- Cinco juegos offline con rondas de 15, 25 o 40 preguntas, referencias, resultados, rachas y récords. Los retos de libros admiten distractores del mismo Testamento.
+- Recordatorios opcionales de mañana y noche. Edita sus horarios en Ajustes y usa el botón de prueba para revisar el permiso y el canal. Android puede retrasar la entrega por ahorro de batería. Tras forzar la detención, abre la aplicación para restaurar la programación.
+- Solo la vista previa de CI habilita un banner AdMob de muestra al terminar una ronda. Con la red apagada, las funciones principales siguen disponibles.
+
+## Instalar y probar
+
+En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.5.0-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
+
+La vista previa usa `com.jmappstudios.dios_contigo.preview.v05` y puede coexistir con 0.4. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
+
+## Compilar
+
+Requiere Flutter 3.44.0, Java 17, Android SDK y los componentes indicados por `flutter doctor -v`. Desde un checkout limpio:
+
+```sh
+flutter create --no-pub --platforms=android --project-name dios_contigo --org com.jmappstudios .
+python3 scripts/brand_android.py
+flutter pub get
+flutter analyze lib test
+flutter test
+flutter build apk --debug
+```
+
+Agrega `--dart-define=ENABLE_TEST_ADS=true` a la compilación debug para probar el banner de muestra en Android. El script aplica el icono de Biblia negra y la integración Kotlin al proyecto generado. Usa un checkout limpio distinto al cambiar entre compilaciones de vista previa y publicación.
+
+Consulta [publicación y pruebas Android](docs/publicacion.md) y el [borrador de privacidad](docs/privacidad.md).
 
 ## Texto y procedencia
-Reina-Valera 1909 es de dominio público. Datos digitales de [BibleAquifer/ReinaValera1909](https://github.com/BibleAquifer/ReinaValera1909/tree/04af3a44ba26524e18197fe6ba9042a3dd62a8ba), versión v2026-06-15. El README de la fuente indica [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); se atribuye la edición digital aquí y en la app. Se conservaron el texto, los números de versículo y los nombres de libros; se eliminaron solamente las etiquetas HTML de presentación y el espacio de separación.
-Los números y el orden son los de la fuente, no se rellena ningún versículo con otra traducción.
 
-## Instalación de pruebas
-La edición 0.3.1 tiene identificador Android independiente `com.jmappstudios.dios_contigo.preview` y nombre Dios Contigo Pruebas. Puede coexistir con la edición anterior `com.jmappstudios.dios_contigo`; los datos no se comparten entre ambas. La firma sigue siendo de depuración y no garantiza actualizaciones entre runners. Para futuras actualizaciones de esta edición es imprescindible configurar una clave de pruebas persistente y privada; para Google Play se mantendrá el identificador original y su firma de producción.
-
-## Compilación
-GitHub Actions ejecuta las pruebas de datos y verifica el empaquetado antes de subir la APK. El flujo genera el proyecto Android y aplica el icono. La prueba física de instalación y lectura sin datos móviles sigue siendo necesaria.
-
-## Vista previa 0.4.0
-
-- Lectura editorial sin tarjetas por versículo; selector de capítulos, modo papel oscuro, letra ajustable, posición de capítulo guardada, acciones al tocar un versículo y audio de capítulo completo con voz española instalada.
-- Cuatro juegos con rondas de 15, 25 o 40 preguntas, respuestas mezcladas, historial local, récords y rachas. Los retos de versículos y libros usan el texto incluido; las preguntas vuelven a aparecer al agotar el banco.
-- Recordatorios diarios de mañana y noche opcionales, con horarios locales, permiso del sistema y prueba inmediata. Alarmas inexactas de Android: el ahorro de batería puede retrasarlas; tras forzar detención puede ser necesario abrir de nuevo la app.
-- Identidad independiente `com.jmappstudios.dios_contigo.preview.v04` para evitar conflicto con las APK de prueba anteriores. No comparte favoritos ni progreso con ellas. Firma debug; no es una versión de publicación.
+Reina-Valera 1909 es de dominio público. Edición digital de [BibleAquifer/ReinaValera1909](https://github.com/BibleAquifer/ReinaValera1909/tree/04af3a44ba26524e18197fe6ba9042a3dd62a8ba), versión v2026-06-15. La fuente atribuye los datos digitales bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Se conservaron sus textos, nombres, números y orden. Al empaquetarlos se retiraron etiquetas HTML de presentación y espacios de separación.

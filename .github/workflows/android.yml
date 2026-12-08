@@ -1,7 +1,9 @@
 name: Android APK
 on:
   push:
-    branches: [main, feature/audio-minijuegos]
+    branches: [main, feature/audio-minijuegos, codex/finalizar-app, codex/dios-contigo-0.5]
+  pull_request:
+    branches: [codex/finalizar-app]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,15 +18,17 @@ jobs:
           java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: 3.44.0
           channel: stable
       - name: Generate Android scaffold
-        run: flutter create --platforms=android --project-name dios_contigo --org com.jmappstudios .
+        run: flutter create --no-pub --platforms=android --project-name dios_contigo --org com.jmappstudios .
       - name: Apply black Bible icon and independent preview identity
         run: python3 scripts/brand_android.py
       - run: flutter pub get
+      - run: flutter analyze lib test
       - name: Verify offline Bible and diverse game rounds
         run: flutter test
-      - run: flutter build apk --debug
+      - run: flutter build apk --debug --dart-define=ENABLE_TEST_ADS=true
       - name: Verify APK packaged all 66 Bible files and icon
         run: |
           python3 - <<'PY'
@@ -36,8 +40,8 @@ jobs:
           PY
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | tee /tmp/apk-badging
-          grep -F "package: name='com.jmappstudios.dios_contigo.preview.v04'" /tmp/apk-badging | grep -F "versionName='0.4.0'"
-          grep -F "application-label:'Dios Contigo 0.4 Pruebas'" /tmp/apk-badging
+          grep -F "package: name='com.jmappstudios.dios_contigo.preview.v05'" /tmp/apk-badging | grep -F "versionName='0.5.0'"
+          grep -F "application-label:'Dios Contigo 0.5 Pruebas'" /tmp/apk-badging
           grep -F "launchable-activity: name='com.jmappstudios.dios_contigo.MainActivity'" /tmp/apk-badging
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-debug.apk
@@ -47,6 +51,6 @@ jobs:
           "$AAPT" dump xmltree build/app/outputs/flutter-apk/app-debug.apk AndroidManifest.xml | grep -F 'com.jmappstudios.dios_contigo.ReminderReceiver'
       - uses: actions/upload-artifact@v4
         with:
-          name: Dios-Contigo-0.4.0-Pruebas-APK
+          name: Dios-Contigo-0.5.0-Pruebas-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
