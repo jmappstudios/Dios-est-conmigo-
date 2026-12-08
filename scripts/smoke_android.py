@@ -13,17 +13,20 @@ def adb(*args):
     return subprocess.check_output(["adb", *args], text=True, timeout=45)
 
 
-def wait_for(label, timeout=60):
+def wait_for(label, timeout=60, checked=None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
+            adb("shell", "rm", "-f", "/sdcard/dios-smoke.xml")
             adb("shell", "uiautomator", "dump", "/sdcard/dios-smoke.xml")
             tree = ET.fromstring(adb("shell", "cat", "/sdcard/dios-smoke.xml"))
         except (ET.ParseError, subprocess.CalledProcessError):
             time.sleep(1)
             continue
         for node in tree.iter("node"):
-            if any(label in node.get(key, "") for key in ("text", "content-desc")):
+            if (checked is None or node.get("checked") == checked) and any(
+                label in node.get(key, "") for key in ("text", "content-desc")
+            ):
                 return node
         time.sleep(1)
     raise AssertionError(f"Android UI did not show {label!r}")
@@ -58,7 +61,7 @@ def verify_notification():
     wait_for("Dios Contigo")
     tap("Ajustes y recordatorios")
     tap("Sonidos de la aplicación")
-    assert wait_for("Sonidos de la aplicación").attrib["checked"] == "false"
+    wait_for("Sonidos de la aplicación", checked="false")
     reveal("Las notificaciones necesitan permiso", scroll=True)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
     tap("Probar notificación ahora", scroll=True)
@@ -107,14 +110,14 @@ def main():
     try:
         launch()
         wait_for("Dios Contigo")
-        tap("Biblia")
+        tap("Santa Biblia")
         wait_for("Génesis 1")
         wait_for("EN el principio")
         tap("Capítulo siguiente")
         wait_for("Génesis 2")
         adb("shell", "am", "force-stop", PACKAGE)
         launch()
-        tap("Biblia")
+        tap("Santa Biblia")
         wait_for("Génesis 2")
         print("Installed, opened Bible offline, changed chapter and restored it after force-stop.")
         verify_notification()
