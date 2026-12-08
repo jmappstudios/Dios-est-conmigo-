@@ -42,7 +42,10 @@ def launch():
 
 
 def verify_notification():
-    tap("Volver a inicio")
+    # Return to a known home screen before locating the settings action.
+    adb("shell", "am", "force-stop", PACKAGE)
+    launch()
+    wait_for("Dios Contigo")
     tap("Ajustes y recordatorios")
     wait_for("Las notificaciones necesitan permiso")
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
@@ -57,6 +60,9 @@ def main():
     print(adb("install", sys.argv[1]), end="")
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
+    # Give the scrollable settings and action buttons a phone-sized viewport.
+    adb("shell", "wm", "size", "480x960")
+    adb("shell", "wm", "density", "160")
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     try:
@@ -75,9 +81,11 @@ def main():
         verify_notification()
     except Exception:
         print(adb("logcat", "-d", "-t", "250", "AndroidRuntime:E", "flutter:V", "ActivityTaskManager:W", "*:S"), flush=True)
-        print(adb("shell", "dumpsys", "activity", "activities")[-8000:], flush=True)
+        print(adb("shell", "cat", "/sdcard/dios-smoke.xml"), flush=True)
         raise
     finally:
+        adb("shell", "wm", "size", "reset")
+        adb("shell", "wm", "density", "reset")
         adb("shell", "svc", "wifi", "enable")
         adb("shell", "svc", "data", "enable")
 
