@@ -50,10 +50,16 @@ def verify_notification():
     wait_for("Las notificaciones necesitan permiso")
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
     tap("Probar notificación ahora")
-    report = adb("shell", "dumpsys", "notification", "--noredact")
-    if f"pkg={PACKAGE}" not in report or "Buenos días · Dios Contigo" not in report:
-        raise AssertionError("Android did not post the test notification")
-    print("Android 35 reported the optional test notification.")
+    # Posting crosses the Flutter channel and Android notification service.
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        report = adb("shell", "dumpsys", "notification", "--noredact")
+        if f"pkg={PACKAGE}" in report and "Buenos días · Dios Contigo" in report:
+            print("Android 35 reported the optional test notification.")
+            return
+        time.sleep(1)
+    print("\n".join(line for line in report.splitlines() if PACKAGE in line))
+    raise AssertionError("Android did not post the test notification within 20 seconds")
 
 
 def main():
