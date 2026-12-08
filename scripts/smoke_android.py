@@ -5,7 +5,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v06"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v061"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
@@ -58,7 +58,7 @@ def verify_notification():
     check_notification("Buenos días")
     adb("shell", "cmd", "statusbar", "expand-notifications")
     tap("Buenos días · Dios Contigo")
-    wait_for("Tarjetas bíblicas")
+    wait_for("Página de la Biblia.")
     tap("Compartir imagen")
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:

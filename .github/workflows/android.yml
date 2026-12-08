@@ -54,8 +54,8 @@ jobs:
           PY
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | tee /tmp/apk-badging
-          grep -F "package: name='com.jmappstudios.dios_contigo.preview.v06'" /tmp/apk-badging | grep -F "versionName='0.6.0'"
-          grep -F "application-label:'Dios Contigo 0.6 Pruebas'" /tmp/apk-badging
+          grep -F "package: name='com.jmappstudios.dios_contigo.preview.v061'" /tmp/apk-badging | grep -F "versionName='0.6.1'"
+          grep -F "application-label:'Dios Contigo 0.6.1 Pruebas'" /tmp/apk-badging
           grep -F "launchable-activity: name='com.jmappstudios.dios_contigo.MainActivity'" /tmp/apk-badging
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-debug.apk
@@ -65,7 +65,7 @@ jobs:
           "$AAPT" dump xmltree build/app/outputs/flutter-apk/app-debug.apk AndroidManifest.xml | grep -F 'com.jmappstudios.dios_contigo.ReminderReceiver'
       - uses: actions/upload-artifact@v5
         with:
-          name: Dios-Contigo-0.6.0-Pruebas-APK
+          name: Dios-Contigo-0.6.1-Pruebas-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
   emulator:
@@ -77,7 +77,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
-          name: Dios-Contigo-0.6.0-Pruebas-APK
+          name: Dios-Contigo-0.6.1-Pruebas-APK
           path: preview
           github-token: ${{ github.token }}
           run-id: ${{ inputs.apk_run_id || github.run_id }}

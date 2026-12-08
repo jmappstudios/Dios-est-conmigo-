@@ -2,7 +2,7 @@
 
 Aplicación Android en español de Juan Mejía. Incluye Biblia Reina-Valera 1909, palabra del día, oraciones, frases, favoritos, racha, juegos y recordatorios locales.
 
-## Vista previa 0.6.0+7
+## Vista previa 0.6.1+8
 
 - Lector editorial con 66 libros, 1.189 capítulos y 31.084 versículos incluidos. Guarda el último capítulo y busca por texto o referencia. Toca un versículo para guardarlo, copiarlo o escucharlo.
 - Audio local por versículo o capítulo. Instala una voz española sin conexión en los ajustes de texto a voz de Android. La app avisa si Android no encuentra una voz apta.
@@ -13,13 +13,13 @@ Aplicación Android en español de Juan Mejía. Incluye Biblia Reina-Valera 1909
 - En **Orar**, elige lluvia u olas sin conexión. Los sonidos se detienen al salir de la sección o dejar la app en segundo plano.
 - En **Juegos**, completa las metas de Inicial, Aprendiz, Explorador, Experto y Maestro. Puedes apagar los sonidos de acierto e intento.
 - En **Ajustes**, elige modo claro, oscuro o del sistema. El lector permite usar un papel distinto o volver a la apariencia de la app.
-- En **Frases y tarjetas bíblicas** hay 24 versículos escogidos de la edición incluida. Las fotos originales de mañana y tarde acompañan versos distintos. Toca un aviso ilustrado para abrir su tarjeta, luego **Compartir imagen** para elegir una aplicación compatible. La publicación del estado se confirma en la aplicación de destino.
+- En **Frases y tarjetas bíblicas** hay 24 versículos escogidos de la edición incluida. Los avisos mantienen sus paisajes de mañana y tarde. La tarjeta que se abre y comparte tiene papel marfil, estilo de página bíblica y su referencia al pie. Toca un aviso ilustrado para abrir su tarjeta, luego **Compartir imagen** para elegir una aplicación compatible. La publicación del estado se confirma en la aplicación de destino.
 
 ## Instalar y probar
 
-En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.6.0-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
+En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.6.1-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
 
-La vista previa usa `com.jmappstudios.dios_contigo.preview.v06` y puede coexistir con 0.4 y 0.5. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
+La vista previa usa `com.jmappstudios.dios_contigo.preview.v061` y puede coexistir con 0.4, 0.5 y 0.6.0. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
 
 ## Compilar
 

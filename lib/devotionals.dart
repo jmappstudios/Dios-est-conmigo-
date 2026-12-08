@@ -72,7 +72,6 @@ class _DevotionalCardsState extends State<DevotionalCards> {
   Future<void> share() async {
     setState(() => sharing = true);
     try {
-      await precacheImage(AssetImage(moment.asset), context);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       final boundary = boundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
@@ -139,7 +138,7 @@ class _DevotionalCardsState extends State<DevotionalCards> {
                       key: boundaryKey,
                       child: Semantics(
                         image: true,
-                        label: '${moment.label}. ${verse.verse} ${verse.reference}',
+                        label: 'Página de la Biblia. ${moment.label}. ${verse.verse} ${verse.reference}',
                         excludeSemantics: true,
                         child: _CardArt(moment: moment, verse: verse),
                       ),
@@ -193,11 +192,13 @@ class _CardArt extends StatelessWidget {
   final CardMoment moment;
   final DevotionalText verse;
 
+  static const ink = Color(0xff241b10);
+  static const olive = Color(0xff59582d);
+
   @override
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: 9 / 16,
     child: FittedBox(
-      fit: BoxFit.cover,
       child: SizedBox(
         width: 360,
         height: 640,
@@ -205,34 +206,65 @@ class _CardArt extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.asset(moment.asset, fit: BoxFit.cover,
-                errorBuilder: (context, error, stack) => const ColoredBox(color: Color(0xff14343a))),
-              const DecoratedBox(
-                decoration: BoxDecoration(gradient: LinearGradient(
-                  begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0x440d1e22), Color(0xee0b181d)],
-                  stops: [.15, .43, 1],
-                )),
-              ),
+              const CustomPaint(painter: _BiblePaper()),
               Padding(
-                padding: const EdgeInsets.fromLTRB(30, 24, 30, 36),
+                padding: const EdgeInsets.fromLTRB(49, 48, 40, 40),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(moment.greeting, style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xfff1d999),
-                    )),
-                    const SizedBox(height: 12),
-                    Text(verse.verse, style: const TextStyle(
-                      fontFamily: 'serif', fontSize: 26, height: 1.24, color: Colors.white,
-                    )),
+                    const Text(
+                      'Página de la Biblia',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'serif', fontStyle: FontStyle.italic,
+                        fontSize: 27, color: ink,
+                      ),
+                    ),
                     const SizedBox(height: 14),
-                    Text('${verse.reference} · RVR 1909', style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xfff1d999),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(width: 44, child: Divider(color: olive)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Icon(
+                            moment == CardMoment.morning
+                                ? Icons.eco_outlined : Icons.wb_twilight,
+                            size: 20, color: olive,
+                          ),
+                        ),
+                        const SizedBox(width: 44, child: Divider(color: olive)),
+                      ],
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          verse.verse,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: 'serif', fontSize: 30, height: 1.21,
+                            fontWeight: FontWeight.w600, color: ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 132, child: Divider(color: olive)),
+                    const SizedBox(height: 12),
+                    Text(
+                      verse.reference,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'serif', fontStyle: FontStyle.italic,
+                        fontSize: 24, color: ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Reina-Valera 1909', style: TextStyle(
+                      fontFamily: 'serif', fontSize: 14, color: olive,
                     )),
-                    const SizedBox(height: 28),
-                    const Text('Dios Contigo', style: TextStyle(fontSize: 14, color: Colors.white)),
+                    const SizedBox(height: 16),
+                    Text('${moment.greeting} · Dios Contigo', style: const TextStyle(
+                      fontFamily: 'serif', fontSize: 13, color: olive,
+                    )),
                   ],
                 ),
               ),
@@ -242,4 +274,51 @@ class _CardArt extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _BiblePaper extends CustomPainter {
+  const _BiblePaper();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    canvas.drawRect(bounds, Paint()..shader = const RadialGradient(
+      center: Alignment(0.16, -0.12),
+      radius: 0.98,
+      colors: [Color(0xfffff4d9), Color(0xfff3dfb8), Color(0xffaf8050)],
+      stops: [0, 0.70, 1],
+    ).createShader(bounds));
+
+    final fleck = Paint()..color = const Color(0x17794d24);
+    // A fixed grain keeps the printed texture identical in the preview and PNG.
+    var seed = 741;
+    double fraction() {
+      seed = (1664525 * seed + 1013904223) & 0xffffffff;
+      return seed / 4294967296;
+    }
+
+    for (var i = 0; i < 6800; i++) {
+      final point = Offset(fraction() * size.width, fraction() * size.height);
+      canvas.drawCircle(point, 0.12 + fraction() * 0.36, fleck);
+    }
+    final binding = Rect.fromLTWH(0, 0, 33, size.height);
+    canvas.drawRect(binding, Paint()..shader = const LinearGradient(
+      colors: [Color(0xff523218), Color(0x9b754822), Color(0x1687653e), Color(0x0087653e)],
+      stops: [0, 0.24, 0.65, 1],
+    ).createShader(binding));
+    final edge = Paint()
+      ..color = const Color(0x70704b2b)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(15, 9, size.width - 10, size.height - 9),
+        const Radius.circular(5),
+      ),
+      edge,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BiblePaper oldDelegate) => false;
 }
