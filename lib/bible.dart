@@ -1,5 +1,6 @@
 
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -33,102 +34,114 @@ class VerseAudio {
   }
 }
 class BibleReader extends StatefulWidget {
-  const BibleReader({super.key, required this.fontSize, required this.favorites, required this.onFavorite});
+  const BibleReader({super.key, required this.fontSize, required this.favorites, required this.onFavorite, required this.onExit, required this.onFontSize, required this.prefs});
   final double fontSize;
   final Set<String> favorites;
   final ValueChanged<String> onFavorite;
+  final VoidCallback onExit;
+  final ValueChanged<double> onFontSize;
+  final SharedPreferences prefs;
   @override State<BibleReader> createState() => _BibleReaderState();
 }
 class _BibleReaderState extends State<BibleReader> {
-  int bookIndex = 0;
-  int chapterIndex = 0;
-  late Future<BibleBook> book = BibleBook.load(0);
-  @override void dispose() {
-    VerseAudio.stop();
-    super.dispose();
-  }
-  Future<void> speak(String text) async {
-    try {
-      await VerseAudio.speak(text);
-    } on PlatformException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? 'No se pudo reproducir el versículo.')));
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Audio no disponible en este dispositivo.')));
-    }
-  }
-  void selectBook(int index, {bool lastChapter = false}) {
+  late int bookIndex = (widget.prefs.getInt('readerBook') ?? 0).clamp(0,65).toInt();
+  late int chapterIndex = (widget.prefs.getInt('readerChapter') ?? 0).clamp(0,bibleChapterCounts[bookIndex]-1).toInt();
+  late Future<BibleBook> book = BibleBook.load(bookIndex);
+  late bool darkPage = widget.prefs.getBool('readerDark') ?? false;
+  final scroll = ScrollController();
+  int? highlighted;
+  @override void dispose() { VerseAudio.stop(); scroll.dispose(); super.dispose(); }
+  void navigate(int b,int c) {
     VerseAudio.stop();
     setState(() {
-      bookIndex = index;
-      chapterIndex = lastChapter ? bibleChapterCounts[index] - 1 : 0;
-      book = BibleBook.load(index);
+      if (b != bookIndex) book = BibleBook.load(b);
+      bookIndex=b; chapterIndex=c; highlighted=null;
     });
+    widget.prefs.setInt('readerBook',b);
+    widget.prefs.setInt('readerChapter',c);
+    if(scroll.hasClients) scroll.jumpTo(0);
   }
-  void moveChapter(int delta) {
-    VerseAudio.stop();
-    final next = chapterIndex + delta;
-    if (next < 0 && bookIndex > 0) {
-      selectBook(bookIndex - 1, lastChapter: true);
-    } else if (next >= bibleChapterCounts[bookIndex] && bookIndex < 65) {
-      selectBook(bookIndex + 1);
-    } else if (next >= 0 && next < bibleChapterCounts[bookIndex]) {
-      setState(() => chapterIndex = next);
-    }
+  void move(int delta) {
+    final next=chapterIndex+delta;
+    if(next<0 && bookIndex>0) {navigate(bookIndex-1,bibleChapterCounts[bookIndex-1]-1);}
+    else if(next>=bibleChapterCounts[bookIndex] && bookIndex<65) {navigate(bookIndex+1,0);}
+    else if(next>=0 && next<bibleChapterCounts[bookIndex]) {navigate(bookIndex,next);}
+  }
+  Future<void> speak(String text) async {
+    try { await VerseAudio.speak(text); }
+    catch(e) {if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e is PlatformException ? e.message ?? 'Audio no disponible' : 'Audio no disponible')));}
+  }
+  Future<void> choose() async {
+    int b=bookIndex;
+    final result=await showModalBottomSheet<(int,int)>(context:context,isScrollControlled:true,builder:(context)=>StatefulBuilder(builder:(context,change)=>SafeArea(child:Padding(
+      padding:const EdgeInsets.all(20),child:SizedBox(height:MediaQuery.sizeOf(context).height*.70,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Explora la Biblia',style:Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height:12),
+        DropdownButtonFormField<int>(value:b,isExpanded:true,decoration:const InputDecoration(labelText:'Libro',border:OutlineInputBorder()),items:[for(int i=0;i<66;i++) DropdownMenuItem(value:i,child:Text(bibleBookNames[i]))],onChanged:(i){if(i!=null)change(()=>b=i);}),
+        const SizedBox(height:14),Text(b<39?'Antiguo Testamento':'Nuevo Testamento'),const SizedBox(height:8),
+        Expanded(child:GridView.builder(gridDelegate:const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent:62,mainAxisSpacing:8,crossAxisSpacing:8),itemCount:bibleChapterCounts[b],itemBuilder:(context,i)=>OutlinedButton(style:OutlinedButton.styleFrom(padding:EdgeInsets.zero,backgroundColor:b==bookIndex&&i==chapterIndex?Theme.of(context).colorScheme.primaryContainer:null),onPressed:()=>Navigator.pop(context,(b,i)),child:Text('${i+1}')))),
+      ]))))));
+    if(result!=null&&mounted)navigate(result.$1,result.$2);
+  }
+  Future<void> settings() async {
+    await showModalBottomSheet<void>(context:context,builder:(context)=>StatefulBuilder(builder:(context,change)=>SafeArea(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('Tu lectura',style:Theme.of(context).textTheme.headlineSmall),
+      Text('Tamaño de letra: ${widget.fontSize.round()}'),Slider(value:widget.fontSize,min:16,max:36,onChanged:(v){widget.onFontSize(v);change((){});}),
+      SwitchListTile(title:const Text('Papel oscuro'),value:darkPage,onChanged:(v){setState(()=>darkPage=v);widget.prefs.setBool('readerDark',v);change((){});}),
+      const Text('Reina-Valera 1909 · 66 libros sin conexión. Audio: voz española instalada en Android. Texto de dominio público, edición digital BibleAquifer.'),
+    ])))));
   }
   @override Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('Santa Biblia', style: TextStyle(fontSize: 29, fontWeight: FontWeight.bold)),
-      const Text('Reina-Valera 1909 · Sin conexión'),
-      const SizedBox(height: 12),
-      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('Libro'),
-        DropdownButton<int>(isExpanded: true, value: bookIndex,
-          items: [for (int i=0; i<bibleBookNames.length; i++) DropdownMenuItem(value: i, child: Text(bibleBookNames[i]))],
-          onChanged: (i) { if (i != null) selectBook(i); }),
-        Text(bookIndex < 39 ? 'Antiguo Testamento' : 'Nuevo Testamento'),
-        const SizedBox(height: 12),
-        const Text('Capítulo'),
-        DropdownButton<int>(isExpanded: true, value: chapterIndex,
-          items: [for (int i=0; i<bibleChapterCounts[bookIndex]; i++) DropdownMenuItem(value: i, child: Text('Capítulo ${i+1}'))],
-          onChanged: (i) { if (i != null) { VerseAudio.stop(); setState(() => chapterIndex = i); } }),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          IconButton(tooltip: 'Capítulo anterior', onPressed: bookIndex==0 && chapterIndex==0 ? null : () => moveChapter(-1), icon: const Icon(Icons.chevron_left)),
-          Expanded(child: Text('${bibleBookNames[bookIndex]} ${chapterIndex+1}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold))),
-          IconButton(tooltip: 'Capítulo siguiente', onPressed: bookIndex==65 && chapterIndex==bibleChapterCounts[65]-1 ? null : () => moveChapter(1), icon: const Icon(Icons.chevron_right)),
-        ]),
-      ]))),
-      FutureBuilder<BibleBook>(future: book, builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError || !snapshot.hasData) return Column(children: [
-          const Text('No se pudo abrir este libro.'),
-          TextButton(onPressed: () => setState(() => book = BibleBook.load(bookIndex)), child: const Text('Reintentar'))
-        ]);
-        final data = snapshot.data!;
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final verse in data.chapters[chapterIndex])
-            Builder(builder: (context) {
-              final reference = '${data.name} ${chapterIndex+1}:${verse.number}';
-              final favorite = '$reference — ${verse.text}';
-              return Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(reference, style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                SelectableText(verse.text, style: TextStyle(fontFamily: 'serif', fontSize: widget.fontSize, height: 1.5)),
-                Wrap(alignment: WrapAlignment.end, children: [
-                  IconButton(tooltip: 'Escuchar $reference', onPressed: () => speak(verse.text), icon: const Icon(Icons.volume_up)),
-                  IconButton(tooltip: 'Detener audio', onPressed: () => VerseAudio.stop(), icon: const Icon(Icons.stop_circle_outlined)),
-                  IconButton(tooltip: 'Guardar $reference', onPressed: () => widget.onFavorite(favorite),
-                    icon: Icon(widget.favorites.contains(favorite) ? Icons.favorite : Icons.favorite_border)),
-                ]),
-              ])));
-            }),
-        ]);
-      }),
-      const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Text(
-        'Audio: requiere una voz en español descargada en el dispositivo.\nTexto: Reina-Valera 1909, dominio público. Edición digital: BibleAquifer / ReinaValera1909.', style: TextStyle(fontSize: 13))),
-    ]);
+    final paper=darkPage?const Color(0xff181e20):const Color(0xfffffdf7);
+    final ink=darkPage?const Color(0xfff3eee3):const Color(0xff222b2b);
+    final accent=darkPage?const Color(0xffdfbe86):const Color(0xff92642e);
+    return ColoredBox(color:paper,child:Column(children:[
+      Padding(padding:const EdgeInsets.fromLTRB(8,8,8,4),child:Row(children:[
+        IconButton(tooltip:'Volver a inicio',onPressed:widget.onExit,icon:Icon(Icons.arrow_back,color:ink)),
+        Expanded(child:InkWell(onTap:choose,borderRadius:BorderRadius.circular(12),child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('${bibleBookNames[bookIndex]} ${chapterIndex+1}  ▾',style:TextStyle(color:ink,fontSize:19,fontWeight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),
+          Text('RVR 1909 · Sin conexión',style:TextStyle(color:accent,fontSize:11)),
+        ])))),
+        IconButton(tooltip:'Opciones de lectura',onPressed:settings,icon:Icon(Icons.tune,color:ink)),
+      ])),
+      Divider(height:1,color:accent.withOpacity(.25)),
+      Expanded(child:FutureBuilder<BibleBook>(future:book,builder:(context,snapshot){
+        if(snapshot.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
+        if(snapshot.hasError||!snapshot.hasData)return Center(child:TextButton(onPressed:()=>setState(()=>book=BibleBook.load(bookIndex)),child:const Text('Reintentar lectura')));
+        final data=snapshot.data!;
+        final verses=data.chapters[chapterIndex];
+        return ListView.builder(controller:scroll,padding:const EdgeInsets.fromLTRB(22,22,22,26),itemCount:verses.length+1,itemBuilder:(context,i){
+          if(i==verses.length)return Padding(padding:const EdgeInsets.only(top:16),child:Text('FIN DEL CAPÍTULO',textAlign:TextAlign.center,style:TextStyle(color:accent,letterSpacing:2,fontSize:11)));
+          final verse=verses[i];
+          final reference='${data.name} ${chapterIndex+1}:${verse.number}';
+          final favorite='$reference — ${verse.text}';
+          final saved=widget.favorites.contains(favorite);
+          return InkWell(onTap:()=>setState(()=>highlighted=highlighted==i?null:i),borderRadius:BorderRadius.circular(8),child:Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text.rich(TextSpan(style:TextStyle(fontFamily:'serif',color:ink,fontSize:widget.fontSize,height:1.75),children:[
+              TextSpan(text:'${verse.number}  ',style:TextStyle(fontFamily:'sans-serif',fontSize:widget.fontSize*.68,fontWeight:FontWeight.w700,color:accent)),
+              TextSpan(text:verse.text),
+              if(saved)TextSpan(text:'  ◆',style:TextStyle(fontSize:12,color:accent)),
+            ])),
+            if(highlighted==i)Wrap(spacing:8,children:[
+              TextButton.icon(onPressed:()=>widget.onFavorite(favorite),icon:Icon(saved?Icons.bookmark:Icons.bookmark_border),label:Text(saved?'Guardado':'Guardar')),
+              TextButton.icon(onPressed:()=>speak(verse.text),icon:const Icon(Icons.volume_up_outlined),label:const Text('Escuchar')),
+              TextButton.icon(onPressed:()=>Clipboard.setData(ClipboardData(text:favorite)),icon:const Icon(Icons.copy),label:const Text('Copiar')),
+            ]),
+          ])));
+        });
+      })),
+      Divider(height:1,color:accent.withOpacity(.25)),
+      Padding(padding:const EdgeInsets.fromLTRB(8,6,8,8),child:Row(children:[
+        IconButton(tooltip:'Capítulo anterior',onPressed:bookIndex==0&&chapterIndex==0?null:()=>move(-1),icon:Icon(Icons.arrow_back_ios_new,color:ink,size:19)),
+        Expanded(child:FutureBuilder<BibleBook>(future:book,builder:(context,s){
+          final ready=s.connectionState==ConnectionState.done&&s.hasData;
+          return Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+            FilledButton.tonalIcon(onPressed:ready?()=>speak(s.data!.chapters[chapterIndex].map((v)=>v.text).join(' ')):null,icon:const Icon(Icons.play_arrow),label:const Text('Escuchar')),
+            IconButton(tooltip:'Detener audio',onPressed:()=>VerseAudio.stop(),icon:Icon(Icons.stop_circle_outlined,color:ink)),
+          ]);
+        })),
+        IconButton(tooltip:'Capítulo siguiente',onPressed:bookIndex==65&&chapterIndex==21?null:()=>move(1),icon:Icon(Icons.arrow_forward_ios,color:ink,size:19)),
+      ])),
+    ]));
   }
 }

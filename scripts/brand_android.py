@@ -11,7 +11,7 @@ ET.register_namespace("android", ns)
 tree = ET.parse(manifest)
 application = tree.getroot().find("application")
 assert application is not None
-application.set("{" + ns + "}label", "Dios Contigo Pruebas")
+application.set("{" + ns + "}label", "Dios Contigo 0.4 Pruebas")
 application.set("{" + ns + "}icon", "@drawable/ic_bible")
 application.set("{" + ns + "}roundIcon", "@drawable/ic_bible")
 activity = application.find("activity")
@@ -25,6 +25,13 @@ ET.SubElement(intent, "action", {"{" + ns + "}name": "android.intent.action.TTS_
 activities = list(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
 assert len(activities) == 1, activities
 shutil.copyfile("branding/MainActivity.kt", activities[0])
+shutil.copyfile("branding/ReminderReceiver.kt", activities[0].parent / "ReminderReceiver.kt")
+for permission in ("android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED"):
+    ET.SubElement(tree.getroot(), "uses-permission", {"{" + ns + "}name": permission})
+receiver = ET.SubElement(application, "receiver", {"{" + ns + "}name": "com.jmappstudios.dios_contigo.ReminderReceiver", "{" + ns + "}exported": "false"})
+intent_filter = ET.SubElement(receiver, "intent-filter")
+for action in ("android.intent.action.BOOT_COMPLETED", "android.intent.action.TIME_SET", "android.intent.action.TIMEZONE_CHANGED", "android.intent.action.MY_PACKAGE_REPLACED"):
+    ET.SubElement(intent_filter, "action", {"{" + ns + "}name": action})
 tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
 # Keep the Kotlin namespace and method channel unchanged; use an independent
@@ -35,6 +42,6 @@ if not gradle.exists():
     gradle = Path("android/app/build.gradle")
 source = gradle.read_text(encoding="utf-8")
 source, count = re.subn(r'(applicationId\s*(?:=\s*)?["\'])com\.jmappstudios\.dios_contigo(["\'])',
-                        r'\g<1>com.jmappstudios.dios_contigo.preview\2', source)
+                        r'\g<1>com.jmappstudios.dios_contigo.preview.v04\2', source)
 assert count == 1, "Expected exactly one applicationId"
 gradle.write_text(source, encoding="utf-8")

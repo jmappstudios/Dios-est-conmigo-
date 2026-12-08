@@ -22,8 +22,8 @@ jobs:
       - name: Apply black Bible icon and independent preview identity
         run: python3 scripts/brand_android.py
       - run: flutter pub get
-      - name: Verify complete offline Bible
-        run: flutter test test/bible_data_test.dart test/games_test.dart
+      - name: Verify offline Bible and diverse game rounds
+        run: flutter test
       - run: flutter build apk --debug
       - name: Verify APK packaged all 66 Bible files and icon
         run: |
@@ -36,15 +36,17 @@ jobs:
           PY
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | tee /tmp/apk-badging
-          grep -F "package: name='com.jmappstudios.dios_contigo.preview'" /tmp/apk-badging | grep -F "versionName='0.3.1'"
-          grep -F "application-label:'Dios Contigo Pruebas'" /tmp/apk-badging
+          grep -F "package: name='com.jmappstudios.dios_contigo.preview.v04'" /tmp/apk-badging | grep -F "versionName='0.4.0'"
+          grep -F "application-label:'Dios Contigo 0.4 Pruebas'" /tmp/apk-badging
           grep -F "launchable-activity: name='com.jmappstudios.dios_contigo.MainActivity'" /tmp/apk-badging
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-debug.apk
           "$AAPT" dump resources build/app/outputs/flutter-apk/app-debug.apk > /tmp/apk-resources
           grep -F 'drawable/ic_bible' /tmp/apk-resources
+          "$AAPT" dump permissions build/app/outputs/flutter-apk/app-debug.apk | grep -F 'android.permission.POST_NOTIFICATIONS'
+          "$AAPT" dump xmltree build/app/outputs/flutter-apk/app-debug.apk AndroidManifest.xml | grep -F 'com.jmappstudios.dios_contigo.ReminderReceiver'
       - uses: actions/upload-artifact@v4
         with:
-          name: Dios-Contigo-0.3.1-Pruebas-APK
+          name: Dios-Contigo-0.4.0-Pruebas-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error

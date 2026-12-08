@@ -1,6 +1,9 @@
 package com.jmappstudios.dios_contigo
 
 import android.speech.tts.TextToSpeech
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -8,9 +11,38 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var tts: TextToSpeech? = null
     private var ready = false
+    private var permissionResult: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 71) { permissionResult?.success(ReminderReceiver.allowed(this)); permissionResult = null }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.jmappstudios.dios_contigo/reminders").setMethodCallHandler { call, result ->
+            when(call.method) {
+                "status" -> result.success(ReminderReceiver.status(this))
+                "permission" -> {
+                    if (ReminderReceiver.allowed(this)) result.success(true)
+                    else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && permissionResult == null) {
+                        permissionResult = result
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 71)
+                    } else result.success(false)
+                }
+                "configure" -> {
+                    val slot = call.argument<Int>("slot") ?: -1
+                    val hour = call.argument<Int>("hour") ?: -1
+                    val minute = call.argument<Int>("minute") ?: -1
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    if(slot !in 0..1 || hour !in 0..23 || minute !in 0..59) result.error("INVALID", "Horario inválido", null)
+                    else if(enabled && !ReminderReceiver.allowed(this)) result.error("PERMISSION", "Activa las notificaciones en Android", null)
+                    else { ReminderReceiver.configure(this, slot, enabled, hour, minute); result.success(null) }
+                }
+                "test" -> { if(ReminderReceiver.allowed(this)) { ReminderReceiver.notify(this, 0); result.success(true) } else result.success(false) }
+                else -> result.notImplemented()
+            }
+        }
         tts = TextToSpeech(this) { status -> ready = status == TextToSpeech.SUCCESS }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
             "com.jmappstudios.dios_contigo/verse_audio").setMethodCallHandler { call, result ->
@@ -34,10 +66,18 @@ class MainActivity : FlutterActivity() {
                         }?.sortedByDescending { it.quality }?.firstOrNull()
                         if (voice == null || engine.setVoice(voice) != TextToSpeech.SUCCESS) {
                             result.error("NO_VOICE", "Descarga una voz en español en Ajustes de Android > Texto a voz para escuchar sin internet.", null)
-                        } else if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "verse") == TextToSpeech.ERROR) {
-                            result.error("SPEECH_ERROR", "No se pudo iniciar la lectura.", null)
                         } else {
-                            result.success(null)
+                            // Queue bounded chunks for long chapters, not just individual verses.
+                            val chunks = text.split(Regex("\\s+")).fold(mutableListOf<String>()) { list, word ->
+                                if (list.isEmpty() || list.last().length + word.length + 1 > 3000) list.add(word)
+                                else list[list.lastIndex] = list.last() + " " + word
+                                list
+                            }
+                            var ok = true
+                            for ((i, chunk) in chunks.withIndex()) {
+                                if (engine.speak(chunk, if(i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "verse-$i") == TextToSpeech.ERROR) { ok = false; break }
+                            }
+                            if (ok) result.success(null) else { engine.stop(); result.error("SPEECH_ERROR", "No se pudo iniciar la lectura.", null) }
                         }
                     }
                 }

@@ -17,3 +17,10 @@ La edición 0.3.1 tiene identificador Android independiente `com.jmappstudios.di
 
 ## Compilación
 GitHub Actions ejecuta las pruebas de datos y verifica el empaquetado antes de subir la APK. El flujo genera el proyecto Android y aplica el icono. La prueba física de instalación y lectura sin datos móviles sigue siendo necesaria.
+
+## Vista previa 0.4.0
+
+- Lectura editorial sin tarjetas por versículo; selector de capítulos, modo papel oscuro, letra ajustable, posición de capítulo guardada, acciones al tocar un versículo y audio de capítulo completo con voz española instalada.
+- Cuatro juegos con rondas de 15, 25 o 40 preguntas, respuestas mezcladas, historial local, récords y rachas. Los retos de versículos y libros usan el texto incluido; las preguntas vuelven a aparecer al agotar el banco.
+- Recordatorios diarios de mañana y noche opcionales, con horarios locales, permiso del sistema y prueba inmediata. Alarmas inexactas de Android: el ahorro de batería puede retrasarlas; tras forzar detención puede ser necesario abrir de nuevo la app.
+- Identidad independiente `com.jmappstudios.dios_contigo.preview.v04` para evitar conflicto con las APK de prueba anteriores. No comparte favoritos ni progreso con ellas. Firma debug; no es una versión de publicación.
