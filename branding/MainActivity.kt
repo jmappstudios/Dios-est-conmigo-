@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        for(slot in 0..1) ReminderReceiver.schedule(this, slot)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.jmappstudios.dios_contigo/reminders").setMethodCallHandler { call, result ->
             when(call.method) {
                 "status" -> result.success(ReminderReceiver.status(this))
