@@ -2,7 +2,7 @@
 
 Aplicación Flutter en español: Biblia Reina-Valera 1909 offline, devocionales, oraciones, frases, favoritos, racha y desafío de fe.
 
-## Versión en desarrollo: 0.3.0+3
+## Versión en desarrollo: 0.3.1+4
 - Biblia de 66 libros y 1.189 capítulos empaquetada como recursos locales; 31.084 registros de versículos, según la edición digital referenciada. No se necesita acceso a Internet para leerlos.
 - Selección de libro y capítulo, navegación y favoritos por versículo.
 - Icono de Biblia negra en Android.
@@ -11,6 +11,9 @@ Aplicación Flutter en español: Biblia Reina-Valera 1909 offline, devocionales,
 ## Texto y procedencia
 Reina-Valera 1909 es de dominio público. Datos digitales de [BibleAquifer/ReinaValera1909](https://github.com/BibleAquifer/ReinaValera1909/tree/04af3a44ba26524e18197fe6ba9042a3dd62a8ba), versión v2026-06-15. El README de la fuente indica [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); se atribuye la edición digital aquí y en la app. Se conservaron el texto, los números de versículo y los nombres de libros; se eliminaron solamente las etiquetas HTML de presentación y el espacio de separación.
 Los números y el orden son los de la fuente, no se rellena ningún versículo con otra traducción.
+
+## Instalación de pruebas
+La edición 0.3.1 tiene identificador Android independiente `com.jmappstudios.dios_contigo.preview` y nombre Dios Contigo Pruebas. Puede coexistir con la edición anterior `com.jmappstudios.dios_contigo`; los datos no se comparten entre ambas. La firma sigue siendo de depuración y no garantiza actualizaciones entre runners. Para futuras actualizaciones de esta edición es imprescindible configurar una clave de pruebas persistente y privada; para Google Play se mantendrá el identificador original y su firma de producción.
 
 ## Compilación
 GitHub Actions ejecuta las pruebas de datos y verifica el empaquetado antes de subir la APK. El flujo genera el proyecto Android y aplica el icono. La prueba física de instalación y lectura sin datos móviles sigue siendo necesaria.

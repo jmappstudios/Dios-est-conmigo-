@@ -11,9 +11,12 @@ ET.register_namespace("android", ns)
 tree = ET.parse(manifest)
 application = tree.getroot().find("application")
 assert application is not None
-application.set("{" + ns + "}label", "Dios Contigo")
+application.set("{" + ns + "}label", "Dios Contigo Pruebas")
 application.set("{" + ns + "}icon", "@drawable/ic_bible")
 application.set("{" + ns + "}roundIcon", "@drawable/ic_bible")
+activity = application.find("activity")
+assert activity is not None and activity.get("{" + ns + "}name", "").endswith("MainActivity")
+activity.set("{" + ns + "}name", "com.jmappstudios.dios_contigo.MainActivity")
 queries = tree.getroot().find("queries")
 if queries is None:
     queries = ET.SubElement(tree.getroot(), "queries")
@@ -23,3 +26,15 @@ activities = list(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
 assert len(activities) == 1, activities
 shutil.copyfile("branding/MainActivity.kt", activities[0])
 tree.write(manifest, encoding="utf-8", xml_declaration=True)
+
+# Keep the Kotlin namespace and method channel unchanged; use an independent
+# application ID for preview installations so old debug signatures cannot conflict.
+import re
+gradle = Path("android/app/build.gradle.kts")
+if not gradle.exists():
+    gradle = Path("android/app/build.gradle")
+source = gradle.read_text(encoding="utf-8")
+source, count = re.subn(r'(applicationId\s*(?:=\s*)?["\'])com\.jmappstudios\.dios_contigo(["\'])',
+                        r'\g<1>com.jmappstudios.dios_contigo.preview\2', source)
+assert count == 1, "Expected exactly one applicationId"
+gradle.write_text(source, encoding="utf-8")
