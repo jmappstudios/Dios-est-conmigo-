@@ -17,6 +17,11 @@ internal class DeviceMedia(private val activity: MainActivity) {
     private val effects = SoundPool.Builder().setMaxStreams(2)
         .setAudioAttributes(audioAttributes).build()
     private var ambient: MediaPlayer? = null
+    private var activeTrack: String? = null
+    private var prayerTrack: String? = null
+    private var soundEnabled = false
+    private var foreground = false
+    private var speaking = false
     private val loaded = mutableSetOf<Int>()
     private val correct: Int
     private val incorrect: Int
@@ -31,26 +36,45 @@ internal class DeviceMedia(private val activity: MainActivity) {
         .openFd("flutter_assets/assets/audio/$name.ogg")
         .use { effects.load(it, 1) }
 
-    fun stopAmbient() {
-        ambient?.release()
-        ambient = null
+    fun setForeground(visible: Boolean) {
+        foreground = visible
+        if (!visible) effects.autoPause()
+        runCatching { updateAmbient() }
     }
 
-    private fun ambience(selection: String?) {
-        stopAmbient()
-        if (selection == null) return
-        require(selection == "lluvia" || selection == "olas")
+    fun setSpeaking(value: Boolean) {
+        speaking = value
+        runCatching { updateAmbient() }
+    }
+
+    private fun releaseAmbient() {
+        ambient?.release()
+        ambient = null
+        activeTrack = null
+    }
+
+    private fun updateAmbient() {
+        val next = if (!foreground || !soundEnabled || speaking || prayerTrack == "silencio") {
+            null
+        } else {
+            prayerTrack ?: "celestial"
+        }
+        if (activeTrack == next) return
+        releaseAmbient()
+        if (next == null) return
         val player = MediaPlayer()
         try {
             player.setAudioAttributes(audioAttributes)
-            activity.assets.openFd("flutter_assets/assets/audio/$selection.ogg").use {
+            activity.assets.openFd("flutter_assets/assets/audio/$next.ogg").use {
                 player.setDataSource(it.fileDescriptor, it.startOffset, it.length)
             }
+            val volume = if (next == "celestial") .26f else .45f
             player.isLooping = true
-            player.setVolume(.45f, .45f)
+            player.setVolume(volume, volume)
             player.prepare()
             player.start()
             ambient = player
+            activeTrack = next
         } catch (error: Exception) {
             player.release()
             throw error
@@ -77,10 +101,20 @@ internal class DeviceMedia(private val activity: MainActivity) {
     fun handle(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
-                "ambience" -> ambience(call.arguments as String?)
+                "soundEnabled" -> {
+                    soundEnabled = call.arguments == true
+                    if (!soundEnabled) effects.autoPause()
+                    updateAmbient()
+                }
+                "ambience" -> {
+                    val track = call.arguments as String?
+                    require(track == null || track in listOf("lluvia", "olas", "silencio"))
+                    prayerTrack = track
+                    updateAmbient()
+                }
                 "feedback" -> {
                     val id = if (call.arguments == true) correct else incorrect
-                    if (id in loaded) effects.play(id, .6f, .6f, 1, 0, 1f)
+                    if (foreground && soundEnabled && id in loaded) effects.play(id, .6f, .6f, 1, 0, 1f)
                 }
                 "shareCard" -> share(call.arguments as ByteArray)
                 else -> { result.notImplemented(); return }
@@ -92,7 +126,7 @@ internal class DeviceMedia(private val activity: MainActivity) {
     }
 
     fun close() {
-        stopAmbient()
+        releaseAmbient()
         effects.release()
     }
 }

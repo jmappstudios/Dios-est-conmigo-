@@ -1,6 +1,7 @@
 package com.jmappstudios.dios_contigo
 
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -12,6 +13,29 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var tts: TextToSpeech? = null
     private var ready = false
+    private var speechSequence = 0
+    private var finalUtterance: String? = null
+
+    private fun finishSpeech() {
+        finalUtterance = null
+        media?.setSpeaking(false)
+    }
+
+    private fun speechListener() = object : UtteranceProgressListener() {
+        override fun onStart(id: String?) = Unit
+        override fun onDone(id: String?) {
+            runOnUiThread { if (finalUtterance != null && id == finalUtterance) finishSpeech() }
+        }
+        @Deprecated("Handled by the same callback with an error code")
+        override fun onError(id: String?) {
+            runOnUiThread {
+                if (id != null && finalUtterance?.substringBeforeLast('-') == id.substringBeforeLast('-')) {
+                    tts?.stop()
+                    finishSpeech()
+                }
+            }
+        }
+    }
     private var media: DeviceMedia? = null
     private var reminders: MethodChannel? = null
     private var pendingCard: Map<String, Number>? = null
@@ -82,11 +106,13 @@ class MainActivity : FlutterActivity() {
             }
         }
         tts = TextToSpeech(this) { status -> ready = status == TextToSpeech.SUCCESS }
+        tts?.setOnUtteranceProgressListener(speechListener())
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
             "com.jmappstudios.dios_contigo/verse_audio").setMethodCallHandler { call, result ->
             when (call.method) {
                 "stop" -> {
                     tts?.stop()
+                    finishSpeech()
                     result.success(null)
                 }
                 "speak" -> {
@@ -111,11 +137,14 @@ class MainActivity : FlutterActivity() {
                                 else list[list.lastIndex] = list.last() + " " + word
                                 list
                             }
+                            val prefix = "verse-${++speechSequence}"
+                            finalUtterance = "$prefix-${chunks.lastIndex}"
+                            media?.setSpeaking(true)
                             var ok = true
                             for ((i, chunk) in chunks.withIndex()) {
-                                if (engine.speak(chunk, if(i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "verse-$i") == TextToSpeech.ERROR) { ok = false; break }
+                                if (engine.speak(chunk, if(i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "$prefix-$i") == TextToSpeech.ERROR) { ok = false; break }
                             }
-                            if (ok) result.success(null) else { engine.stop(); result.error("SPEECH_ERROR", "No se pudo iniciar la lectura.", null) }
+                            if (ok) result.success(null) else { engine.stop(); finishSpeech(); result.error("SPEECH_ERROR", "No se pudo iniciar la lectura.", null) }
                         }
                     }
                 }
@@ -123,10 +152,15 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
-    override fun onStop() {
-        media?.stopAmbient()
+    override fun onResume() {
+        super.onResume()
+        media?.setForeground(true)
+    }
+    override fun onPause() {
+        media?.setForeground(false)
         tts?.stop()
-        super.onStop()
+        finishSpeech()
+        super.onPause()
     }
     override fun onDestroy() {
         ready = false

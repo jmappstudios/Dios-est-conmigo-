@@ -5,7 +5,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v061"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v062"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
@@ -29,13 +29,18 @@ def wait_for(label, timeout=60):
     raise AssertionError(f"Android UI did not show {label!r}")
 
 
-def tap(label, scroll=False):
+def reveal(label, scroll=False):
     try:
-        node = wait_for(label, timeout=8 if scroll else 60)
+        return wait_for(label, timeout=8 if scroll else 60)
     except AssertionError:
+        if not scroll:
+            raise
         adb("shell", "input", "swipe", "240", "775", "240", "330", "350")
-        node = wait_for(label)
-    bounds = node.attrib["bounds"]
+        return wait_for(label)
+
+
+def tap(label, scroll=False):
+    bounds = reveal(label, scroll).attrib["bounds"]
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", bounds))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
@@ -52,7 +57,9 @@ def verify_notification():
     launch()
     wait_for("Dios Contigo")
     tap("Ajustes y recordatorios")
-    wait_for("Las notificaciones necesitan permiso")
+    tap("Sonidos de la aplicación")
+    assert wait_for("Sonidos de la aplicación").attrib["checked"] == "false"
+    reveal("Las notificaciones necesitan permiso", scroll=True)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
     tap("Probar notificación ahora", scroll=True)
     check_notification("Buenos días")

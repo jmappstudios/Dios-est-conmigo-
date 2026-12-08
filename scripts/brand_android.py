@@ -23,7 +23,7 @@ ET.register_namespace("android", ns)
 tree = ET.parse(manifest)
 application = tree.getroot().find("application")
 assert application is not None
-application.set("{" + ns + "}label", "Dios Contigo" if production else "Dios Contigo 0.6.1 Pruebas")
+application.set("{" + ns + "}label", "Dios Contigo" if production else "Dios Contigo 0.6.2 Pruebas")
 application.set("{" + ns + "}icon", "@drawable/ic_bible")
 application.set("{" + ns + "}roundIcon", "@drawable/ic_bible")
 activity = application.find("activity")
@@ -86,7 +86,7 @@ source = gradle.read_text(encoding="utf-8")
 if not production:
     source, count = re.subn(
         r'applicationId = "com\.jmappstudios\.dios_contigo"',
-        'applicationId = "com.jmappstudios.dios_contigo.preview.v061"',
+        'applicationId = "com.jmappstudios.dios_contigo.preview.v062"',
         source,
     )
     assert count == 1, "Expected exactly one applicationId"

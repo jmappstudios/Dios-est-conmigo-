@@ -33,7 +33,8 @@ class _DiosContigoState extends State<DiosContigo>{
  int streak=0;
  ThemeMode appearance = ThemeMode.system;
  CardMoment cardMoment = CardMoment.morning;
- DateTime cardDate = DateTime.now();
+ DateTime? cardDate;
+ bool soundEnabled = true;
  int notificationSerial = 0;
 
  @override
@@ -85,10 +86,12 @@ class _DiosContigoState extends State<DiosContigo>{
  setState((){
  prefs=p;
  appearance = ThemeMode.values.asNameMap()[p.getString('appearance')] ?? ThemeMode.system;
+ soundEnabled = p.getBool('soundEnabled') ?? true;
  streak=last==today?old:last==today-1?old+1:1;
  favorites.addAll(p.getStringList('favorites')??[]);
  size=(p.getDouble('fontSize')??22).clamp(16.0,36.0).toDouble();
  });
+ DeviceMedia.setSoundEnabled(soundEnabled);
  await readNotificationCard();
  await p.setInt('lastDay',today);
  await p.setInt('streak',streak);
@@ -109,10 +112,12 @@ class _DiosContigoState extends State<DiosContigo>{
    }
  }
  final prayers=['Señor, gracias por un nuevo amanecer. Guía mis pasos y bendice a mi familia. Amén.','Señor, gracias por este día. Concédenos una noche de paz. Amén.'];
- final phrases=['Que la paz de Dios acompañe cada paso de tu camino.','Hoy es una nueva oportunidad para agradecer.','Que Dios bendiga tu hogar y a toda tu familia.'];
  int get day=>DateTime.now().difference(DateTime(2020)).inDays;
  Widget entry(String text)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(text,style:TextStyle(fontSize:size,height:1.5)),Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Favorito',onPressed:()=>toggleFavorite(text),icon:Icon(favorites.contains(text)?Icons.favorite:Icons.favorite_border)))])));
- Widget link(String label,int target,IconData icon)=>Card(child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:9),leading:Container(width:48,height:48,decoration:BoxDecoration(color:const Color(0xffe4eee6),borderRadius:BorderRadius.circular(14)),child:Icon(icon,color:const Color(0xff234638),size:26)),title:Text(label,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w600)),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>page=target)));
+ Widget link(String label,int target,IconData icon)=>Card(child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:9),leading:Container(width:48,height:48,decoration:BoxDecoration(color:const Color(0xffe4eee6),borderRadius:BorderRadius.circular(14)),child:Icon(icon,color:const Color(0xff234638),size:26)),title:Text(label,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w600)),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(() {
+   page=target;
+   if (target == 3) cardDate = null;
+ })));
  Widget streakCard()=>Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[const Icon(Icons.local_fire_department_rounded,color:Color(0xffa66a20),size:38),const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$streak días de constancia',style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold)),const Text('Un momento con Dios cada día.',style:TextStyle(fontSize:16))]))])));
  Widget verseCard() {
   final verse = dailyVerse;
@@ -141,13 +146,10 @@ class _DiosContigoState extends State<DiosContigo>{
    streakCard(),
    moodPanel(),
  ],
- if(page==2)...[const AmbientControls(),const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
+ if(page==2)...[AmbientControls(soundEnabled: soundEnabled),const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
  if(page==3)...[
    DevotionalCards(key: ValueKey(notificationSerial), moment: cardMoment, date: cardDate,
      favorites: favorites, toggleFavorite: toggleFavorite),
-   const Divider(),
-   const Text('Reflexiones'),
-   for(final p in phrases)entry(p),
  ],
  if(page==4)...[if(favorites.isEmpty)const Text('Aún no tienes favoritos.'),for(final f in favorites.toList())entry(f)],
  if(page==6 && prefs!=null)game(),
@@ -163,6 +165,16 @@ class _DiosContigoState extends State<DiosContigo>{
      onChanged: setAppearance,
    ),
    const SizedBox(height: 12),
+   SwitchListTile(
+     title: const Text('Sonidos de la aplicación'),
+     subtitle: const Text('Música celestial, ambiente y efectos de juego'),
+     value: soundEnabled,
+     onChanged: (value) {
+       setState(() => soundEnabled = value);
+       prefs?.setBool('soundEnabled', value);
+       DeviceMedia.setSoundEnabled(value);
+     },
+   ),
    Text('Tamaño de letra: ${size.round()}'),Slider(value:size,min:16,max:36,onChanged:changeSize),const Divider(),const ReminderSettings()]];
  final dark = appearance == ThemeMode.dark ||
      (appearance == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark);

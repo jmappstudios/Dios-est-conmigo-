@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -16,8 +17,11 @@ enum CardMoment {
 }
 
 class DevotionalText {
-  const DevotionalText(this.verse, this.reference);
+  const DevotionalText(this.verse, this.reference, {this.isScripture = true});
   final String verse, reference;
+  final bool isScripture;
+
+  String get favorite => isScripture ? '$reference — $verse' : verse;
 }
 
 const devotionalReferences = [
@@ -36,12 +40,36 @@ Future<DevotionalText> loadDevotional((int, int, int) address) async {
   return DevotionalText(verse.text, '${book.name} $chapter:$number');
 }
 
+int devotionalDay(DateTime date) => DateTime.utc(date.year, date.month, date.day)
+    .difference(DateTime.utc(2020)).inDays;
+
 (int, int, int) devotionalFor(DateTime date, CardMoment moment) {
-  final day = DateTime.utc(date.year, date.month, date.day)
-      .difference(DateTime.utc(2020)).inDays;
   final half = devotionalReferences.length ~/ 2;
-  return devotionalReferences[day % half + moment.index * half];
+  return devotionalReferences[devotionalDay(date) % half + moment.index * half];
 }
+
+const dailyReflections = [
+  'Que la paz de Dios acompañe cada paso de tu camino.',
+  'Hoy es una nueva oportunidad para agradecer.',
+  'Que Dios bendiga tu hogar y a toda tu familia.',
+  'Haz una pausa y confía a Dios lo que hoy te preocupa.',
+  'La gratitud te ayuda a reconocer el bien en los días sencillos.',
+  'Que tus palabras traigan consuelo a quien hoy lo necesita.',
+  'Recibe este día con esperanza y comparte la paz que buscas.',
+  'En la prisa del día, reserva un momento para escuchar.',
+  'Una palabra amable puede acompañar a quien se siente solo.',
+  'Pide sabiduría para elegir lo que construye paz.',
+  'Al terminar el día, da gracias por el bien que pudiste hacer.',
+];
+
+DevotionalText reflectionFor(DateTime date) => DevotionalText(
+  dailyReflections[devotionalDay(date) % dailyReflections.length],
+  'Reflexión de fe',
+  isScripture: false,
+);
+
+int devotionalArtFor(DateTime date, CardMoment moment) =>
+    (devotionalDay(date) + 3 * moment.index) % 7;
 
 class DevotionalCards extends StatefulWidget {
   const DevotionalCards({
@@ -53,7 +81,7 @@ class DevotionalCards extends StatefulWidget {
   });
 
   final CardMoment moment;
-  final DateTime date;
+  final DateTime? date;
   final Set<String> favorites;
   final ValueChanged<String> toggleFavorite;
 
@@ -61,10 +89,73 @@ class DevotionalCards extends StatefulWidget {
   State<DevotionalCards> createState() => _DevotionalCardsState();
 }
 
-class _DevotionalCardsState extends State<DevotionalCards> {
+class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingObserver {
   final boundaryKey = GlobalKey();
+  final titleKey = GlobalKey();
   late CardMoment moment = widget.moment;
-  late Future<DevotionalText> card = loadDevotional(devotionalFor(widget.date, moment));
+  late DateTime date = widget.date ?? DateTime.now();
+  late Future<DevotionalText> card = dailyCard();
+  Timer? midnight;
+  bool reflection = false;
+  bool fromCollection = false;
+
+  Future<DevotionalText> dailyCard() => reflection
+      ? Future.value(reflectionFor(date))
+      : loadDevotional(devotionalFor(date, moment));
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    refreshDate();
+  }
+
+  @override
+  void dispose() {
+    midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) refreshDate();
+  }
+
+  void refreshDate() {
+    midnight?.cancel();
+    if (widget.date != null) return;
+    final now = DateTime.now();
+    if (!sharing && devotionalDay(date) != devotionalDay(now)) {
+      setState(() {
+        date = now;
+        if (!fromCollection) card = dailyCard();
+      });
+    }
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    midnight = Timer(tomorrow.difference(now), refreshDate);
+  }
+
+  void pickMoment(CardMoment option) {
+    setState(() {
+      moment = option;
+      reflection = false;
+      fromCollection = false;
+      card = dailyCard();
+    });
+  }
+
+  void openVerse(DevotionalText verse) {
+    setState(() {
+      reflection = false;
+      fromCollection = true;
+      card = Future.value(verse);
+    });
+    final headingContext = titleKey.currentContext;
+    if (headingContext != null) {
+      Scrollable.ensureVisible(headingContext, duration: const Duration(milliseconds: 220));
+    }
+  }
   late final Future<List<DevotionalText>> collection =
       Future.wait(devotionalReferences.map(loadDevotional));
   bool sharing = false;
@@ -94,7 +185,10 @@ class _DevotionalCardsState extends State<DevotionalCards> {
         );
       }
     } finally {
-      if (mounted) setState(() => sharing = false);
+      if (mounted) {
+        setState(() => sharing = false);
+        refreshDate();
+      }
     }
   }
 
@@ -104,19 +198,25 @@ class _DevotionalCardsState extends State<DevotionalCards> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Tarjetas bíblicas', style: theme.textTheme.headlineSmall),
+        Text('Tarjetas bíblicas', key: titleKey, style: theme.textTheme.headlineSmall),
         Wrap(
           spacing: 8,
           children: [
             for (final option in CardMoment.values)
               ChoiceChip(
                 label: Text(option.label),
-                selected: moment == option,
-                onSelected: sharing ? null : (_) => setState(() {
-                  moment = option;
-                  card = loadDevotional(devotionalFor(widget.date, moment));
-                }),
+                selected: !reflection && !fromCollection && moment == option,
+                onSelected: sharing ? null : (_) => pickMoment(option),
               ),
+            ChoiceChip(
+              label: const Text('Reflexión del día'),
+              selected: reflection,
+              onSelected: sharing ? null : (_) => setState(() {
+                reflection = true;
+                fromCollection = false;
+                card = dailyCard();
+              }),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -138,25 +238,35 @@ class _DevotionalCardsState extends State<DevotionalCards> {
                       key: boundaryKey,
                       child: Semantics(
                         image: true,
-                        label: 'Página de la Biblia. ${moment.label}. ${verse.verse} ${verse.reference}',
+                        label: 'Página de la Biblia. ${verse.verse} ${verse.reference}',
                         excludeSemantics: true,
-                        child: _CardArt(moment: moment, verse: verse),
+                        child: _CardArt(moment: moment, verse: verse, variant: devotionalArtFor(date, moment)),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: sharing ? null : share,
-                  icon: const Icon(Icons.share_outlined),
-                  label: const Text('Compartir imagen'),
-                ),
+                Row(children: [
+                  Expanded(child: FilledButton.icon(
+                    onPressed: sharing ? null : share,
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Compartir imagen'),
+                  )),
+                  IconButton(
+                    tooltip: 'Favorito',
+                    isSelected: widget.favorites.contains(verse.favorite),
+                    selectedIcon: const Icon(Icons.bookmark),
+                    icon: const Icon(Icons.bookmark_outline),
+                    onPressed: () => widget.toggleFavorite(verse.favorite),
+                  ),
+                ]),
               ],
             );
           },
         ),
         const SizedBox(height: 20),
-        Text('Versículos para guardar', style: theme.textTheme.titleLarge),
+        Text('Otros versículos', style: theme.textTheme.titleLarge),
+        const Text('Toca un versículo para abrir su tarjeta.'),
         FutureBuilder<List<DevotionalText>>(
           future: collection,
           builder: (context, snapshot) {
@@ -170,12 +280,13 @@ class _DevotionalCardsState extends State<DevotionalCards> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(verse.verse),
                     subtitle: Text('${verse.reference} · RVR 1909'),
+                    onTap: sharing ? null : () => openVerse(verse),
                     trailing: IconButton(
                       tooltip: 'Favorito',
-                      isSelected: widget.favorites.contains('${verse.reference} — ${verse.verse}'),
+                      isSelected: widget.favorites.contains(verse.favorite),
                       selectedIcon: const Icon(Icons.bookmark),
                       icon: const Icon(Icons.bookmark_outline),
-                      onPressed: () => widget.toggleFavorite('${verse.reference} — ${verse.verse}'),
+                      onPressed: () => widget.toggleFavorite(verse.favorite),
                     ),
                   ),
               ],
@@ -188,9 +299,15 @@ class _DevotionalCardsState extends State<DevotionalCards> {
 }
 
 class _CardArt extends StatelessWidget {
-  const _CardArt({required this.moment, required this.verse});
+  const _CardArt({required this.moment, required this.verse, required this.variant});
   final CardMoment moment;
   final DevotionalText verse;
+  final int variant;
+
+  static const ornaments = [
+    Icons.eco_outlined, Icons.wb_twilight, Icons.spa_outlined, Icons.water_outlined,
+    Icons.star_outline, Icons.terrain_outlined, Icons.nightlight_outlined,
+  ];
 
   static const ink = Color(0xff241b10);
   static const olive = Color(0xff59582d);
@@ -206,7 +323,11 @@ class _CardArt extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              const CustomPaint(painter: _BiblePaper()),
+              CustomPaint(painter: _BiblePaper(variant)),
+              Positioned(
+                top: 176, left: 76, right: 76,
+                child: Icon(ornaments[variant], size: 210, color: const Color(0x10704b2b)),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(49, 48, 40, 40),
                 child: Column(
@@ -227,8 +348,7 @@ class _CardArt extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Icon(
-                            moment == CardMoment.morning
-                                ? Icons.eco_outlined : Icons.wb_twilight,
+                            ornaments[variant],
                             size: 20, color: olive,
                           ),
                         ),
@@ -258,11 +378,11 @@ class _CardArt extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text('Reina-Valera 1909', style: TextStyle(
+                    if (verse.isScripture) const Text('Reina-Valera 1909', style: TextStyle(
                       fontFamily: 'serif', fontSize: 14, color: olive,
                     )),
                     const SizedBox(height: 16),
-                    Text('${moment.greeting} · Dios Contigo', style: const TextStyle(
+                    Text(verse.isScripture ? '${moment.greeting} · Dios Contigo' : 'Dios Contigo', style: const TextStyle(
                       fontFamily: 'serif', fontSize: 13, color: olive,
                     )),
                   ],
@@ -277,21 +397,26 @@ class _CardArt extends StatelessWidget {
 }
 
 class _BiblePaper extends CustomPainter {
-  const _BiblePaper();
+  const _BiblePaper(this.variant);
+  final int variant;
+  static const paperTones = [
+    Color(0xfff3dfb8), Color(0xffeadcba), Color(0xffefd3b8), Color(0xffe9d5b0),
+    Color(0xfff1d5ad), Color(0xffe7ddbb), Color(0xffefdbbf),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
     final bounds = Offset.zero & size;
-    canvas.drawRect(bounds, Paint()..shader = const RadialGradient(
+    canvas.drawRect(bounds, Paint()..shader = RadialGradient(
       center: Alignment(0.16, -0.12),
       radius: 0.98,
-      colors: [Color(0xfffff4d9), Color(0xfff3dfb8), Color(0xffaf8050)],
+      colors: [const Color(0xfffff4d9), paperTones[variant], const Color(0xffb48a59)],
       stops: [0, 0.70, 1],
     ).createShader(bounds));
 
     final fleck = Paint()..color = const Color(0x17794d24);
     // A fixed grain keeps the printed texture identical in the preview and PNG.
-    var seed = 741;
+    var seed = 741 + 251 * variant;
     double fraction() {
       seed = (1664525 * seed + 1013904223) & 0xffffffff;
       return seed / 4294967296;
@@ -320,5 +445,5 @@ class _BiblePaper extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BiblePaper oldDelegate) => false;
+  bool shouldRepaint(_BiblePaper oldDelegate) => oldDelegate.variant != variant;
 }

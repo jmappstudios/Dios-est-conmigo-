@@ -7,6 +7,16 @@ class DeviceMedia {
   static Future<void> playAmbience(String? selection) =>
       channel.invokeMethod<void>('ambience', selection);
 
+  static Future<void> setSoundEnabled(bool enabled) async {
+    try {
+      await channel.invokeMethod<void>('soundEnabled', enabled);
+    } on PlatformException {
+      // The reading and sharing controls remain available without audio.
+    } on MissingPluginException {
+      // The native audio adapter is Android-only.
+    }
+  }
+
   static Future<void> feedback(bool correct) async {
     try {
       await channel.invokeMethod<void>('feedback', correct);
@@ -19,7 +29,9 @@ class DeviceMedia {
 }
 
 class AmbientControls extends StatefulWidget {
-  const AmbientControls({super.key});
+  const AmbientControls({super.key, required this.soundEnabled});
+
+  final bool soundEnabled;
 
   @override
   State<AmbientControls> createState() => _AmbientControlsState();
@@ -91,16 +103,20 @@ class _AmbientControlsState extends State<AmbientControls>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Sonido ambiental', style: Theme.of(context).textTheme.titleMedium),
+          if (!widget.soundEnabled)
+            const Text('Puedes activar el sonido en Ajustes.'),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             children: [
-              ChoiceChip(label: const Text('Silencio'), selected: playing == null,
-                onSelected: busy ? null : (_) => select(null)),
+              ChoiceChip(label: const Text('Celestial'), selected: playing == null,
+                onSelected: busy || !widget.soundEnabled ? null : (_) => select(null)),
+              ChoiceChip(label: const Text('Silencio'), selected: playing == 'silencio',
+                onSelected: busy || !widget.soundEnabled ? null : (_) => select('silencio')),
               ChoiceChip(label: const Text('Lluvia'), selected: playing == 'lluvia',
-                onSelected: busy ? null : (_) => select('lluvia')),
+                onSelected: busy || !widget.soundEnabled ? null : (_) => select('lluvia')),
               ChoiceChip(label: const Text('Olas'), selected: playing == 'olas',
-                onSelected: busy ? null : (_) => select('olas')),
+                onSelected: busy || !widget.soundEnabled ? null : (_) => select('olas')),
             ],
           ),
         ],
