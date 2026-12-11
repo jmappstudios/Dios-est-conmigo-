@@ -2,19 +2,32 @@
 
 Aplicación Android en español de Juan Mejía. Incluye Biblia Reina-Valera 1909, palabra del día, oraciones, frases, favoritos, racha, juegos y recordatorios locales.
 
-## Vista previa 0.5.0+6
+## Vista previa 0.8.1+12
+
+La primera apertura normal del día muestra un dato bíblico y permite abrir directamente la Reina-Valera 1909 sin conexión o continuar al inicio. Los avisos abren directamente su oración. En Orar se muestra el catálogo integrado: nueve oraciones guiadas, tres por horario, con rotación diaria y repetición cada tres días. Inicio también incluye seis oraciones breves según el estado de ánimo.
 
 - Lector editorial con 66 libros, 1.189 capítulos y 31.084 versículos incluidos. Guarda el último capítulo y busca por texto o referencia. Toca un versículo para guardarlo, copiarlo o escucharlo.
 - Audio local por versículo o capítulo. Instala una voz española sin conexión en los ajustes de texto a voz de Android. La app avisa si Android no encuentra una voz apta.
 - Cinco juegos offline con rondas de 15, 25 o 40 preguntas, referencias, resultados, rachas y récords. Los retos de libros admiten distractores del mismo Testamento.
-- Recordatorios opcionales de mañana y noche. Edita sus horarios en Ajustes y usa el botón de prueba para revisar el permiso y el canal. Android puede retrasar la entrega por ahorro de batería. Tras forzar la detención, abre la aplicación para restaurar la programación.
+- Recordatorios opcionales de mañana, tarde y noche. Edita sus horarios en Ajustes y usa el botón de prueba para revisar el permiso y el canal. Android puede retrasar la entrega por ahorro de batería. Tras forzar la detención, abre la aplicación para restaurar la programación.
 - Solo la vista previa de CI habilita un banner AdMob de muestra al terminar una ronda. Con la red apagada, las funciones principales siguen disponibles.
+
+- La música celestial suena suavemente en primer plano y se detiene durante la lectura en voz alta. En **Orar** puedes elegir lluvia, olas o silencio. Desactiva **Sonidos de la aplicación** en Ajustes para silenciar música, ambiente y efectos.
+- En **Juegos**, completa las metas de Inicial, Aprendiz, Explorador, Experto y Maestro. Puedes apagar los sonidos de acierto e intento.
+- En **Ajustes**, elige modo claro, oscuro o del sistema. El lector permite usar un papel distinto o volver a la apariencia de la app.
+- En **Frases y tarjetas bíblicas** hay 24 versículos escogidos de la edición incluida. Los avisos mantienen sus paisajes de mañana y tarde. Los versículos y la reflexión diaria se muestran como imágenes con papel marfil. Cada día cambian el texto, el tono del papel y la ilustración. Los versículos conservan la referencia al pie. Toca un aviso ilustrado para abrir su tarjeta, luego **Compartir imagen** para elegir una aplicación compatible. La publicación del estado se confirma en la aplicación de destino.
+
+- La apariencia **Papel de Biblia** se aplica a toda la app. Incluye papel marfil, letra serif y un modo oscuro con tonos de papel tostado.
+- Los tres avisos ilustrados abren una oración guiada. El aviso nocturno muestra un versículo sobre una imagen de velas. Pulsa **Orar** para leer la meditación y la oración o compartir su tarjeta. Android controla si el aviso aparece como ventana emergente y cómo se expande.
+
+- En Inicio, la palabra del día aparece sobre un paisaje diferente según la hora, con acciones para copiar y compartir el versículo. También hay un dato bíblico que cambia cada día.
+- **Comenzar oración** abre una meditación y una oración nuevas según la fecha local y el horario. **Amén** marca esa oración como completada. **Abrir lecturas** muestra el Evangelio y el Salmo en la edición offline.
 
 ## Instalar y probar
 
-En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.5.0-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
+En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.8.1-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
 
-La vista previa usa `com.jmappstudios.dios_contigo.preview.v05` y puede coexistir con 0.4. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
+La vista previa usa `com.jmappstudios.dios_contigo.preview.v081` y puede coexistir con las vistas previas 0.4, 0.5, 0.6, 0.7 y 0.8.0. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
 
 ## Compilar
 

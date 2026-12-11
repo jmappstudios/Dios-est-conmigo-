@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'device_media.dart';
+import 'devotionals.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'bible.dart';
+import 'bible_paper.dart';
+import 'bible_theme.dart';
+import 'bible_welcome.dart';
+import 'prayers.dart';
+import 'prayer_journey.dart';
 import 'games.dart';
 import 'reminders.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +23,7 @@ class DiosContigo extends StatefulWidget {
  const DiosContigo({super.key});
  @override State<DiosContigo> createState()=>_DiosContigoState();
 }
-class _DiosContigoState extends State<DiosContigo>{
+class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  Widget game()=>GameHub(prefs:prefs!,fontSize:size);
  final moods=['Paz','Gratitud','Preocupación','Tristeza','Esperanza','Fortaleza'];
  final moodPrayers=['Señor, conserva tu paz en mi corazón. Amén.','Gracias, Señor, por las bendiciones de hoy. Amén.','Señor, ayúdame a confiar en ti ante mis preocupaciones. Amén.','Señor, acompáñame en mi tristeza y dame consuelo. Amén.','Señor, renueva mi esperanza cada día. Amén.','Señor, dame fuerzas para afrontar este día. Amén.'];
@@ -28,7 +36,112 @@ class _DiosContigoState extends State<DiosContigo>{
  ])));
  SharedPreferences? prefs;
  int streak=0;
- @override void initState(){super.initState();restore();loadDailyVerse();}
+ ThemeMode appearance = ThemeMode.light;
+ CardMoment cardMoment = CardMoment.morning;
+ DateTime? cardDate;
+ DevotionalText? cardVerse;
+ int returnFromCard = 0;
+ PrayerMoment activePrayer = PrayerMoment.morning;
+ DateTime prayerDate = DateTime.now();
+ int visibleDay = localPrayerDay(DateTime.now());
+ final completedPrayers = <String>{};
+ bool soundEnabled = true;
+ int notificationSerial = 0;
+ DateTime? welcomeDate;
+ late final prayerCounts = loadPrayerCounts();
+
+ void leaveWelcome(int target) {
+   final date = welcomeDate;
+   if (date == null) return;
+   setState(() {
+     welcomeDate = null;
+     page = target;
+   });
+   prefs?.setInt('bibleWelcomeDay', localPrayerDay(date));
+ }
+
+ @override
+ void initState() {
+   super.initState();
+   WidgetsBinding.instance.addObserver(this);
+   reminderChannel.setMethodCallHandler((call) async {
+     if (call.method == 'cardAvailable') await readNotificationCard();
+   });
+   restore();
+   loadDailyVerse();
+ }
+
+ @override
+ void dispose() {
+   WidgetsBinding.instance.removeObserver(this);
+   reminderChannel.setMethodCallHandler(null);
+   super.dispose();
+ }
+
+ Future<void> readNotificationCard() async {
+   try {
+     final request = await reminderChannel.invokeMapMethod<String, int>('takeCard');
+     final date = request?['date'];
+     final slot = request?['slot'];
+     if (!mounted || date == null || slot == null ||
+         slot < 0 || slot >= PrayerMoment.values.length) return;
+     final fixedDay = request?['day'];
+     final civil = fixedDay == null ? null :
+         DateTime.fromMillisecondsSinceEpoch(fixedDay * 86400000, isUtc: true);
+     openPrayer(PrayerMoment.values[slot], date: civil == null
+         ? DateTime.fromMillisecondsSinceEpoch(date)
+         : DateTime(civil.year, civil.month, civil.day));
+   } on MissingPluginException {
+     // The Android notification bridge is unavailable on other hosts.
+   } on PlatformException {
+     // The cards are still available through Frases.
+   }
+ }
+
+ @override
+ void didChangeAppLifecycleState(AppLifecycleState state) {
+   if (state != AppLifecycleState.resumed || !mounted) return;
+   final today = localPrayerDay(DateTime.now());
+   if (visibleDay != today) {
+     visibleDay = today;
+     loadDailyVerse();
+   }
+   setState(() {});
+ }
+
+ void openPrayer(PrayerMoment moment, {bool readings = false, DateTime? date}) {
+   setState(() {
+     welcomeDate = null;
+     page = readings ? 8 : 7;
+     activePrayer = moment;
+     prayerDate = date ?? DateTime.now();
+     notificationSerial++;
+   });
+ }
+
+ void openCard(DevotionalText verse, {DateTime? date}) {
+   setState(() {
+     returnFromCard = page;
+     page = 3;
+     cardMoment = CardMoment.morning;
+     cardDate = date;
+     cardVerse = verse;
+     notificationSerial++;
+   });
+ }
+
+ String get prayerCompletion => '${localPrayerDay(prayerDate)}-${activePrayer.name}';
+
+ void completePrayer() {
+   setState(() => completedPrayers.add(prayerCompletion));
+   prefs?.setStringList('completedPrayers', completedPrayers.toList().reversed.take(90).toList().reversed.toList());
+ }
+
+ void setAppearance(ThemeMode? mode) {
+   if (mode == null) return;
+   setState(() => appearance = mode);
+   prefs?.setString('appearance', mode.name);
+ }
  Future<void> restore() async {
  final p=await SharedPreferences.getInstance();
  if(!mounted)return;
@@ -38,10 +151,19 @@ class _DiosContigoState extends State<DiosContigo>{
  final old=p.getInt('streak')??0;
  setState((){
  prefs=p;
+ appearance = ThemeMode.values.asNameMap()[p.getString('appearance')] ?? ThemeMode.light;
+ soundEnabled = p.getBool('soundEnabled') ?? true;
  streak=last==today?old:last==today-1?old+1:1;
  favorites.addAll(p.getStringList('favorites')??[]);
+ completedPrayers.addAll(p.getStringList('completedPrayers') ?? []);
  size=(p.getDouble('fontSize')??22).clamp(16.0,36.0).toDouble();
  });
+ DeviceMedia.setSoundEnabled(soundEnabled);
+ await readNotificationCard();
+ if (!mounted) return;
+ if (page == 0 && p.getInt('bibleWelcomeDay') != today) {
+   setState(() => welcomeDate = now);
+ }
  await p.setInt('lastDay',today);
  await p.setInt('streak',streak);
  }
@@ -60,43 +182,196 @@ class _DiosContigoState extends State<DiosContigo>{
      if (mounted) setState(() { dailyVerse = null; dailyReference = null; });
    }
  }
- final prayers=['Señor, gracias por un nuevo amanecer. Guía mis pasos y bendice a mi familia. Amén.','Señor, gracias por este día. Concédenos una noche de paz. Amén.'];
- final phrases=['Que la paz de Dios acompañe cada paso de tu camino.','Hoy es una nueva oportunidad para agradecer.','Que Dios bendiga tu hogar y a toda tu familia.'];
  int get day=>DateTime.now().difference(DateTime(2020)).inDays;
  Widget entry(String text)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(text,style:TextStyle(fontSize:size,height:1.5)),Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Favorito',onPressed:()=>toggleFavorite(text),icon:Icon(favorites.contains(text)?Icons.favorite:Icons.favorite_border)))])));
- Widget link(String label,int target,IconData icon)=>Card(child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:9),leading:Container(width:48,height:48,decoration:BoxDecoration(color:const Color(0xffe4eee6),borderRadius:BorderRadius.circular(14)),child:Icon(icon,color:const Color(0xff234638),size:26)),title:Text(label,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w600)),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>page=target)));
- Widget streakCard()=>Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[const Icon(Icons.local_fire_department_rounded,color:Color(0xffa66a20),size:38),const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$streak días de constancia',style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold)),const Text('Un momento con Dios cada día.',style:TextStyle(fontSize:16))]))])));
- Widget verseCard() {
-  final verse = dailyVerse;
-  final reference = dailyReference;
-  final favorite = '$reference — $verse';
-  return Card(color:const Color(0xff234638),child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('PALABRA DEL DÍA',style:TextStyle(color:Color(0xfff0d99c),fontWeight:FontWeight.bold,letterSpacing:1.5)),
-    const SizedBox(height:14),
-    Text(verse ?? 'Cargando palabra del día…',style:TextStyle(color:Colors.white,fontSize:size+2,height:1.5,fontFamily:'serif')),
-    if (verse != null && reference != null) Row(children:[Expanded(child:Text('$reference · RVR 1909',style:const TextStyle(color:Color(0xfff0d99c),fontSize:16))),
-      IconButton(tooltip:'Guardar versículo',onPressed:()=>toggleFavorite(favorite),icon:Icon(favorites.contains(favorite)?Icons.favorite:Icons.favorite_border,color:Colors.white))])
-  ])));
+ Widget link(String label,int target,IconData icon)=>Builder(builder: (context) {
+   final colors = Theme.of(context).colorScheme;
+   return Card(child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:9),leading:Container(width:48,height:48,decoration:BoxDecoration(color:colors.primaryContainer,borderRadius:BorderRadius.circular(14)),child:Icon(icon,color:colors.onPrimaryContainer,size:26)),title:Text(label,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w600)),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(() {
+   page=target;
+   if (target == 3) {
+     cardDate = null;
+     cardVerse = null;
+     returnFromCard = 0;
+   }
+ })));
+ });
+ Widget verseCard(PrayerMoment moment) {
+   final verse = dailyVerse;
+   final reference = dailyReference;
+   final text = verse != null && reference != null ? DevotionalText(verse, reference) : null;
+   const ivory = Color(0xfffff7e7);
+   return PrayerCover(asset: moment.imageAsset, child: Column(
+     crossAxisAlignment: CrossAxisAlignment.start,
+     children: [
+       Row(children: [
+         const Icon(Icons.local_fire_department_outlined, color: Color(0xffffd291)),
+         const SizedBox(width: 7),
+         Expanded(child: Text('$streak ${streak == 1 ? 'día' : 'días'} de racha')),
+       ]),
+       const SizedBox(height: 20),
+       const Text('Palabra del día', style: TextStyle(fontWeight: FontWeight.w700)),
+       const SizedBox(height: 8),
+       Text(verse ?? 'Cargando palabra del día…',
+         maxLines: 5, overflow: TextOverflow.ellipsis,
+         style: TextStyle(fontSize: size + 2, height: 1.42)),
+       if (text != null) ...[
+         const SizedBox(height: 8),
+         Text('${text.reference} · RVR 1909', style: const TextStyle(color: Color(0xffffe1a6))),
+         Wrap(children: [
+           IconButton(tooltip: 'Compartir versículo', color: ivory,
+             onPressed: () => openCard(text), icon: const Icon(Icons.share_outlined)),
+           IconButton(tooltip: 'Copiar versículo', color: ivory,
+             onPressed: () => Clipboard.setData(ClipboardData(text: text.favorite)),
+             icon: const Icon(Icons.copy_outlined)),
+           IconButton(tooltip: 'Guardar versículo', color: ivory,
+             onPressed: () => toggleFavorite(text.favorite),
+             icon: Icon(favorites.contains(text.favorite) ? Icons.favorite : Icons.favorite_border)),
+         ]),
+       ],
+     ],
+   ));
  }
+
+ Widget startReading(String title, IconData icon, String action, VoidCallback onPressed) =>
+   Card(child: Padding(padding: const EdgeInsets.all(18),
+     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+       Row(children: [
+         Icon(icon),
+         const SizedBox(width: 10),
+         Expanded(child: Text(title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold))),
+       ]),
+       const SizedBox(height: 12),
+       FilledButton(onPressed: onPressed, child: Text(action)),
+     ]),
+   ));
+
+ Widget bibleFact() => Builder(builder: (context) {
+   final (fact, reference) = bibleFactFor(DateTime.now());
+   final colors = Theme.of(context).colorScheme;
+   return Card(
+     color: colors.primaryContainer,
+     child: Padding(padding: const EdgeInsets.all(20), child: Column(
+       crossAxisAlignment: CrossAxisAlignment.start,
+       children: [
+         Text('¿Sabías esto?', style: Theme.of(context).textTheme.titleLarge),
+         const SizedBox(height: 8),
+         Text(fact, style: const TextStyle(fontSize: 18, height: 1.4)),
+         Text(reference, style: Theme.of(context).textTheme.labelLarge),
+         TextButton(onPressed: () => setState(() => page = 6), child: const Text('Ir a juegos')),
+       ],
+     )),
+   );
+ });
  void changeSize(double v){setState(()=>size=v);prefs?.setDouble('fontSize',v);}
  @override Widget build(BuildContext context){
- final titles=['Inicio','Biblia','Oraciones','Frases','Favoritos','Ajustes','Aprende jugando'];
+ final welcome = welcomeDate;
+ if (welcome != null) {
+   return PopScope(
+     canPop: false,
+     onPopInvokedWithResult: (didPop, _) {
+       if (!didPop) leaveWelcome(0);
+     },
+     child: BibleWelcome(
+       date: welcome,
+       onBible: () => leaveWelcome(1),
+       onContinue: () => leaveWelcome(0),
+     ),
+   );
+ }
+ final titles=['Inicio','Biblia','Oraciones','Frases','Favoritos','Ajustes','Aprende jugando','Oración guiada','Lectura bíblica'];
+ final moment = PrayerMoment.forTime(DateTime.now());
  final children=<Widget>[
  if(page==0)...[
-   verseCard(),
+   verseCard(moment),
    const SizedBox(height: 12),
+   startReading(moment.title, Icons.favorite_outline, 'Comenzar oración', () => openPrayer(moment)),
+   startReading('Evangelio y Salmo', Icons.menu_book_outlined, 'Abrir lecturas', () => openPrayer(moment, readings: true)),
+   bibleFact(),
    link('Santa Biblia',1,Icons.menu_book),
    link('Aprende jugando',6,Icons.emoji_events),
-   link('Oraciones de mañana y noche',2,Icons.wb_sunny),
-   link('Frases de fe',3,Icons.auto_awesome),
-   const SizedBox(height: 12),
-   streakCard(),
+   link('Oraciones del día',2,Icons.wb_sunny),
+   link('Frases y tarjetas bíblicas',3,Icons.auto_awesome),
    moodPanel(),
  ],
- if(page==2)...[const Text('Buenos días'),entry(prayers[0]),const Text('Buenas noches'),entry(prayers[1])],
- if(page==3)...[const Text('Frase del día'),entry(phrases[day%phrases.length]),for(final p in phrases)entry(p)],
+ if(page==2)...[
+   FutureBuilder<Map<PrayerMoment, int>>(
+     future: prefs == null ? null : prayerCounts,
+     builder: (context, snapshot) {
+       final counts = snapshot.data;
+       if (counts == null) return const SizedBox.shrink();
+       final total = counts.values.fold<int>(0, (sum, count) => sum + count);
+       return Card(
+         child: Padding(
+           padding: const EdgeInsets.all(16),
+           child: Text(
+             '$total oraciones guiadas sin conexión\n'
+             '${counts[PrayerMoment.morning]} de mañana, '
+             '${counts[PrayerMoment.afternoon]} de tarde y '
+             '${counts[PrayerMoment.evening]} de noche. '
+             'Cada día cambia la de cada horario. '
+             'También hay ${moodPrayers.length} oraciones breves según cómo te sientas en Inicio.',
+           ),
+         ),
+       );
+     },
+   ),
+   AmbientControls(soundEnabled: soundEnabled),
+   for (final option in [PrayerMoment.morning, PrayerMoment.afternoon, PrayerMoment.evening])
+     startReading(option.title, Icons.favorite_outline, 'Comenzar', () => openPrayer(option)),
+ ],
+ if(page==3)...[
+   DevotionalCards(key: ValueKey(notificationSerial), moment: cardMoment, date: cardDate, initialVerse: cardVerse,
+     favorites: favorites, toggleFavorite: toggleFavorite),
+ ],
+ if(page==7 || page==8) PrayerJourney(
+   key: ValueKey((page, notificationSerial)),
+   moment: activePrayer,
+   date: prayerDate,
+   fontSize: size,
+   soundEnabled: soundEnabled,
+   readingsOnly: page == 8,
+   completed: completedPrayers.contains(prayerCompletion),
+   onAmen: completePrayer,
+   onShare: (prayer) => openCard(
+     DevotionalText(prayer, 'Oración de hoy', isScripture: false, heading: activePrayer.title),
+     date: prayerDate,
+   ),
+ ),
  if(page==4)...[if(favorites.isEmpty)const Text('Aún no tienes favoritos.'),for(final f in favorites.toList())entry(f)],
  if(page==6 && prefs!=null)game(),
- if(page==5)...[Text('Tamaño de letra: ${size.round()}'),Slider(value:size,min:16,max:36,onChanged:changeSize),const Divider(),const ReminderSettings()]];
- return Theme(data:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff234638)),useMaterial3:true,scaffoldBackgroundColor:const Color(0xfffaf7ef),cardTheme:CardThemeData(elevation:0,margin:const EdgeInsets.symmetric(vertical:6),color:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),appBarTheme:const AppBarTheme(backgroundColor:Color(0xfffaf7ef),foregroundColor:Color(0xff183c32),centerTitle:false,titleTextStyle:TextStyle(color:Color(0xff183c32),fontSize:21,fontWeight:FontWeight.bold)),navigationBarTheme:const NavigationBarThemeData(backgroundColor:Colors.white,indicatorColor:Color(0xffdce9df),height:76)),child:page==1 && prefs!=null ? Scaffold(body:SafeArea(child:BibleReader(fontSize:size,favorites:favorites,onFavorite:toggleFavorite,onExit:()=>setState(()=>page=0),onFontSize:changeSize,prefs:prefs!))) : Scaffold(appBar:AppBar(title:Text(page==0?'Dios Contigo':titles[page]),actions:[IconButton(tooltip:'Ajustes y recordatorios',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.notifications_none_rounded))]),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:prefs==null?[const Center(child:CircularProgressIndicator())]:children)),bottomNavigationBar:NavigationBar(labelBehavior: MediaQuery.textScalerOf(context).scale(12)>16?NavigationDestinationLabelBehavior.alwaysHide:NavigationDestinationLabelBehavior.alwaysShow,selectedIndex:page==6?3:page==4?4:page==2?2:0,onDestinationSelected:(i)=>setState(()=>page=[0,1,2,6,4][i]),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.menu_book),label:'Biblia'),NavigationDestination(icon:Icon(Icons.wb_sunny),label:'Orar'),NavigationDestination(icon:Icon(Icons.emoji_events_outlined),label:'Juegos'),NavigationDestination(icon:Icon(Icons.favorite_border),label:'Favoritos')])));}
+ if(page==5)...[
+   DropdownButtonFormField<ThemeMode>(
+     initialValue: appearance,
+     decoration: const InputDecoration(labelText: 'Apariencia', border: OutlineInputBorder()),
+     items: const [
+       DropdownMenuItem(value: ThemeMode.system, child: Text('Como el sistema')),
+       DropdownMenuItem(value: ThemeMode.light, child: Text('Claro')),
+       DropdownMenuItem(value: ThemeMode.dark, child: Text('Oscuro')),
+     ],
+     onChanged: setAppearance,
+   ),
+   const SizedBox(height: 12),
+   SwitchListTile(
+     title: const Text('Sonidos de la aplicación'),
+     subtitle: const Text('Música celestial, ambiente y efectos de juego'),
+     value: soundEnabled,
+     onChanged: (value) {
+       setState(() => soundEnabled = value);
+       prefs?.setBool('soundEnabled', value);
+       DeviceMedia.setSoundEnabled(value);
+     },
+   ),
+   Text('Tamaño de letra: ${size.round()}'),Slider(value:size,min:16,max:36,onChanged:changeSize),const Divider(),const ReminderSettings()]];
+ final dark = appearance == ThemeMode.dark ||
+     (appearance == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+ final theme = bibleTheme(dark ? Brightness.dark : Brightness.light);
+ return PopScope(
+   canPop: page == 0,
+   onPopInvokedWithResult: (didPop, _) {
+     if (!didPop && page != 0) setState(() => page = page == 3 ? returnFromCard : 0);
+   },
+   child: Theme(data:theme,child:page==1 && prefs!=null ? Scaffold(body:SafeArea(child:BibleReader(fontSize:size,favorites:favorites,onFavorite:toggleFavorite,onExit:()=>setState(()=>page=0),onFontSize:changeSize,prefs:prefs!))) : Scaffold(appBar:AppBar(leading: page == 7 || page == 8 || (page == 3 && returnFromCard != 0) ? BackButton(onPressed: () => setState(() => page = page == 3 ? returnFromCard : 0)) : null,title:Text(page==0?'Dios Contigo':titles[page]),actions:[IconButton(tooltip:'Ajustes y recordatorios',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.notifications_none_rounded))]),body:SafeArea(child:CustomPaint(
+   painter: BiblePaper(dark: dark),
+   child: ListView(key:ValueKey((page,notificationSerial)),padding:const EdgeInsets.fromLTRB(22, 16, 16, 16),children:prefs==null?[const Center(child:CircularProgressIndicator())]:children),
+ )),bottomNavigationBar:NavigationBar(labelBehavior: MediaQuery.textScalerOf(context).scale(12)>16?NavigationDestinationLabelBehavior.alwaysHide:NavigationDestinationLabelBehavior.alwaysShow,selectedIndex:page==6?3:page==4?4:(page==2||page==7||page==8)?2:0,onDestinationSelected:(i)=>setState(()=>page=[0,1,2,6,4][i]),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.menu_book),label:'Biblia'),NavigationDestination(icon:Icon(Icons.wb_sunny),label:'Orar'),NavigationDestination(icon:Icon(Icons.emoji_events_outlined),label:'Juegos'),NavigationDestination(icon:Icon(Icons.favorite_border),label:'Favoritos')]))));}
 }

@@ -1,5 +1,7 @@
 
 import 'dart:convert';
+import 'bible_paper.dart';
+import 'bible_theme.dart';
 import 'bible_search.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
@@ -48,7 +50,8 @@ class _BibleReaderState extends State<BibleReader> {
   late int bookIndex = (widget.prefs.getInt('readerBook') ?? 0).clamp(0,65).toInt();
   late int chapterIndex = (widget.prefs.getInt('readerChapter') ?? 0).clamp(0,bibleChapterCounts[bookIndex]-1).toInt();
   late Future<BibleBook> book = BibleBook.load(bookIndex);
-  late bool darkPage = widget.prefs.getBool('readerDark') ?? false;
+  bool? paperOverride;
+  bool get darkPage => paperOverride ?? widget.prefs.getBool('readerDark') ?? (Theme.of(context).brightness == Brightness.dark);
   final scroll = ScrollController();
   int? highlighted;
   int? searchVerse;
@@ -56,7 +59,7 @@ class _BibleReaderState extends State<BibleReader> {
   Future<void> search() async {
     await VerseAudio.stop();
     if (!mounted) return;
-    final match = await showSearch(context: context, delegate: BibleSearch());
+    final match = await showSearch(context: context, delegate: BibleSearch(bibleTheme(darkPage ? Brightness.dark : Brightness.light)));
     if (match != null && mounted) {
       navigate(match.$1, match.$2);
       setState(() => searchVerse = match.$3.number);
@@ -110,15 +113,24 @@ class _BibleReaderState extends State<BibleReader> {
     await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(context)=>StatefulBuilder(builder:(context,change)=>SafeArea(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Tu lectura',style:Theme.of(context).textTheme.headlineSmall),
       Text('Tamaño de letra: ${widget.fontSize.round()}'),Slider(value:widget.fontSize,min:16,max:36,onChanged:(v){widget.onFontSize(v);change((){});}),
-      SwitchListTile(title:const Text('Papel oscuro'),value:darkPage,onChanged:(v){setState(()=>darkPage=v);widget.prefs.setBool('readerDark',v);change((){});}),
+      SwitchListTile(title:const Text('Papel oscuro'),value:darkPage,onChanged:(v){setState(()=>paperOverride=v);widget.prefs.setBool('readerDark',v);change((){});}),
+      if(paperOverride != null || widget.prefs.containsKey('readerDark'))
+        TextButton(onPressed:() {
+          widget.prefs.remove('readerDark');
+          setState(()=>paperOverride=null);
+          change((){});
+        },child:const Text('Usar apariencia de la aplicación')),
+
       const Text('Reina-Valera 1909 · 66 libros sin conexión. Audio: voz española instalada en Android. Texto de dominio público, edición digital BibleAquifer.'),
     ]))))));
   }
   @override Widget build(BuildContext context) {
-    final paper=darkPage?const Color(0xff181e20):const Color(0xfffffdf7);
-    final ink=darkPage?const Color(0xfff3eee3):const Color(0xff222b2b);
-    final accent=darkPage?const Color(0xffdfbe86):const Color(0xff92642e);
-    return ColoredBox(color:paper,child:Column(children:[
+    final theme = bibleTheme(darkPage ? Brightness.dark : Brightness.light);
+    final ink = theme.colorScheme.onSurface;
+    final accent = theme.colorScheme.primary;
+    return Theme(data: theme, child: CustomPaint(
+      painter: BiblePaper(dark: darkPage),
+      child: Column(children: [
       Padding(padding:const EdgeInsets.fromLTRB(8,8,8,4),child:Row(children:[
         IconButton(tooltip:'Volver a inicio',onPressed:widget.onExit,icon:Icon(Icons.arrow_back,color:ink)),
         Expanded(child:InkWell(onTap:choose,borderRadius:BorderRadius.circular(12),child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -173,6 +185,6 @@ class _BibleReaderState extends State<BibleReader> {
         })),
         IconButton(tooltip:'Capítulo siguiente',onPressed:bookIndex==65&&chapterIndex==21?null:()=>move(1),icon:Icon(Icons.arrow_forward_ios,color:ink,size:19)),
       ])),
-    ]));
+    ])));
   }
 }
