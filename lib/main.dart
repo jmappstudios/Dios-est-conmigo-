@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'bible.dart';
 import 'bible_paper.dart';
 import 'bible_theme.dart';
+import 'bible_welcome.dart';
 import 'prayers.dart';
 import 'prayer_journey.dart';
 import 'games.dart';
@@ -46,6 +47,18 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  final completedPrayers = <String>{};
  bool soundEnabled = true;
  int notificationSerial = 0;
+ DateTime? welcomeDate;
+ late final prayerCounts = loadPrayerCounts();
+
+ void leaveWelcome(int target) {
+   final date = welcomeDate;
+   if (date == null) return;
+   setState(() {
+     welcomeDate = null;
+     page = target;
+   });
+   prefs?.setInt('bibleWelcomeDay', localPrayerDay(date));
+ }
 
  @override
  void initState() {
@@ -98,6 +111,7 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
 
  void openPrayer(PrayerMoment moment, {bool readings = false, DateTime? date}) {
    setState(() {
+     welcomeDate = null;
      page = readings ? 8 : 7;
      activePrayer = moment;
      prayerDate = date ?? DateTime.now();
@@ -146,6 +160,10 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  });
  DeviceMedia.setSoundEnabled(soundEnabled);
  await readNotificationCard();
+ if (!mounted) return;
+ if (page == 0 && p.getInt('bibleWelcomeDay') != today) {
+   setState(() => welcomeDate = now);
+ }
  await p.setInt('lastDay',today);
  await p.setInt('streak',streak);
  }
@@ -228,13 +246,7 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
    ));
 
  Widget bibleFact() => Builder(builder: (context) {
-   const facts = [
-     ('El Salmo 117 tiene dos versículos y ambos invitan a alabar a Dios.', 'Salmos 117'),
-     ('Rut decidió acompañar a Noemí y hacer suyo su pueblo.', 'Rut 1:16'),
-     ('Jesús comparó el reino de los cielos con una semilla de mostaza.', 'Mateo 13:31–32'),
-     ('Lucas cuenta que un samaritano se detuvo para atender a un herido.', 'Lucas 10:33–34'),
-   ];
-   final (fact, reference) = facts[day % facts.length];
+   final (fact, reference) = bibleFactFor(DateTime.now());
    final colors = Theme.of(context).colorScheme;
    return Card(
      color: colors.primaryContainer,
@@ -252,6 +264,20 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  });
  void changeSize(double v){setState(()=>size=v);prefs?.setDouble('fontSize',v);}
  @override Widget build(BuildContext context){
+ final welcome = welcomeDate;
+ if (welcome != null) {
+   return PopScope(
+     canPop: false,
+     onPopInvokedWithResult: (didPop, _) {
+       if (!didPop) leaveWelcome(0);
+     },
+     child: BibleWelcome(
+       date: welcome,
+       onBible: () => leaveWelcome(1),
+       onContinue: () => leaveWelcome(0),
+     ),
+   );
+ }
  final titles=['Inicio','Biblia','Oraciones','Frases','Favoritos','Ajustes','Aprende jugando','Oración guiada','Lectura bíblica'];
  final moment = PrayerMoment.forTime(DateTime.now());
  final children=<Widget>[
@@ -268,6 +294,27 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
    moodPanel(),
  ],
  if(page==2)...[
+   FutureBuilder<Map<PrayerMoment, int>>(
+     future: prefs == null ? null : prayerCounts,
+     builder: (context, snapshot) {
+       final counts = snapshot.data;
+       if (counts == null) return const SizedBox.shrink();
+       final total = counts.values.fold<int>(0, (sum, count) => sum + count);
+       return Card(
+         child: Padding(
+           padding: const EdgeInsets.all(16),
+           child: Text(
+             '$total oraciones guiadas sin conexión\n'
+             '${counts[PrayerMoment.morning]} de mañana, '
+             '${counts[PrayerMoment.afternoon]} de tarde y '
+             '${counts[PrayerMoment.evening]} de noche. '
+             'Cada día cambia la de cada horario. '
+             'También hay ${moodPrayers.length} oraciones breves según cómo te sientas en Inicio.',
+           ),
+         ),
+       );
+     },
+   ),
    AmbientControls(soundEnabled: soundEnabled),
    for (final option in [PrayerMoment.morning, PrayerMoment.afternoon, PrayerMoment.evening])
      startReading(option.title, Icons.favorite_outline, 'Comenzar', () => openPrayer(option)),

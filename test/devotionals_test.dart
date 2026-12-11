@@ -55,4 +55,21 @@ void main() {
     }
     expect(prayers, hasLength(9));
   });
+  test(
+    'The offline catalogue has three distinct daily prayers per time of day',
+    () async {
+      final counts = await loadPrayerCounts();
+      expect(counts, {for (final moment in PrayerMoment.values) moment: 3});
+      for (final moment in PrayerMoment.values) {
+        final prayers = <String>[];
+        for (var i = 0; i < 4; i++) {
+          prayers.add(
+            (await loadPrayer(moment, DateTime(2026, 12, 10 + i))).prayer,
+          );
+        }
+        expect(prayers.take(3).toSet(), hasLength(3));
+        expect(prayers.last, prayers.first);
+      }
+    },
+  );
 }

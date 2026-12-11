@@ -5,7 +5,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v08"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v081"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
@@ -127,7 +127,8 @@ def main():
     try:
         launch()
         wait_for("Dios Contigo")
-        tap("Pestaña 2 de 5")
+        wait_for("¿Sabías esto?")
+        tap("Abrir la Biblia", scroll=True, exact=True)
         wait_for("Génesis 1")
         wait_for("EN el principio")
         tap("Capítulo siguiente")

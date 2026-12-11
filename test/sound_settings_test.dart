@@ -25,6 +25,9 @@ void main() {
     });
     await tester.pumpWidget(const MaterialApp(home: DiosContigo()));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Continuar al inicio'));
+    await tester.tap(find.text('Continuar al inicio'));
+    await tester.pumpAndSettle();
     expect(sound, [true]);
     await tester.tap(find.byTooltip('Ajustes y recordatorios'));
     await tester.pumpAndSettle();

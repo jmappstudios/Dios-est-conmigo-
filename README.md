@@ -2,7 +2,9 @@
 
 Aplicación Android en español de Juan Mejía. Incluye Biblia Reina-Valera 1909, palabra del día, oraciones, frases, favoritos, racha, juegos y recordatorios locales.
 
-## Vista previa 0.8.0+11
+## Vista previa 0.8.1+12
+
+La primera apertura normal del día muestra un dato bíblico y permite abrir directamente la Reina-Valera 1909 sin conexión o continuar al inicio. Los avisos abren directamente su oración. En Orar se muestra el catálogo integrado: nueve oraciones guiadas, tres por horario, con rotación diaria y repetición cada tres días. Inicio también incluye seis oraciones breves según el estado de ánimo.
 
 - Lector editorial con 66 libros, 1.189 capítulos y 31.084 versículos incluidos. Guarda el último capítulo y busca por texto o referencia. Toca un versículo para guardarlo, copiarlo o escucharlo.
 - Audio local por versículo o capítulo. Instala una voz española sin conexión en los ajustes de texto a voz de Android. La app avisa si Android no encuentra una voz apta.
@@ -23,9 +25,9 @@ Aplicación Android en español de Juan Mejía. Incluye Biblia Reina-Valera 1909
 
 ## Instalar y probar
 
-En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.8.0-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
+En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.8.1-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
 
-La vista previa usa `com.jmappstudios.dios_contigo.preview.v08` y puede coexistir con las vistas previas 0.4, 0.5 y 0.6. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
+La vista previa usa `com.jmappstudios.dios_contigo.preview.v081` y puede coexistir con las vistas previas 0.4, 0.5, 0.6, 0.7 y 0.8.0. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
 
 ## Compilar
 
