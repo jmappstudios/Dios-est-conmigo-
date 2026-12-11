@@ -44,9 +44,12 @@ class MainActivity : FlutterActivity() {
         val slot = intent.getIntExtra("devotionalSlot", -1)
         val date = intent.getLongExtra("devotionalDate", 0)
         if (slot in 0..2 && date > 0) {
-            pendingCard = mapOf("slot" to slot, "date" to date)
+            val day = intent.getIntExtra("devotionalDay", -1)
+            pendingCard = if (day in 0..200_000) mapOf("slot" to slot, "date" to date, "day" to day)
+                else mapOf("slot" to slot, "date" to date)
             intent.removeExtra("devotionalSlot")
             intent.removeExtra("devotionalDate")
+            intent.removeExtra("devotionalDay")
             reminders?.invokeMethod("cardAvailable", null)
         }
     }

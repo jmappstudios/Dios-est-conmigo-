@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 
 import 'bible.dart';
 import 'bible_paper.dart';
-import 'prayers.dart';
 import 'device_media.dart';
 
 enum CardMoment {
@@ -81,11 +80,11 @@ class DevotionalCards extends StatefulWidget {
     required this.date,
     required this.favorites,
     required this.toggleFavorite,
-    this.prayer,
+    this.initialVerse,
   });
 
   final CardMoment moment;
-  final PrayerMoment? prayer;
+  final DevotionalText? initialVerse;
   final DateTime? date;
   final Set<String> favorites;
   final ValueChanged<String> toggleFavorite;
@@ -99,20 +98,15 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
   final titleKey = GlobalKey();
   late CardMoment moment = widget.moment;
   late DateTime date = widget.date ?? DateTime.now();
-  late PrayerMoment? prayer = widget.prayer;
-  late Future<DevotionalText> card = dailyCard();
+  late Future<DevotionalText> card = widget.initialVerse == null
+      ? dailyCard() : Future.value(widget.initialVerse!);
   Timer? midnight;
   bool reflection = false;
-  bool fromCollection = false;
+  late bool fromCollection = widget.initialVerse != null;
 
-  Future<DevotionalText> dailyCard() async {
-    final selectedPrayer = prayer;
-    if (selectedPrayer != null) {
-      final text = (await loadPrayers())[selectedPrayer]!;
-      return DevotionalText(text, 'Oración de hoy', isScripture: false, heading: selectedPrayer.title);
-    }
-    return reflection ? reflectionFor(date) : loadDevotional(devotionalFor(date, moment));
-  }
+  Future<DevotionalText> dailyCard() => reflection
+      ? Future.value(reflectionFor(date))
+      : loadDevotional(devotionalFor(date, moment));
 
   @override
   void initState() {
@@ -150,7 +144,6 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
   void pickMoment(CardMoment option) {
     setState(() {
       moment = option;
-      prayer = null;
       reflection = false;
       fromCollection = false;
       card = dailyCard();
@@ -161,7 +154,6 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
     setState(() {
       reflection = false;
       fromCollection = true;
-      prayer = null;
       card = Future.value(verse);
     });
     final headingContext = titleKey.currentContext;
@@ -218,7 +210,7 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
             for (final option in CardMoment.values)
               ChoiceChip(
                 label: Text(option.label),
-                selected: prayer == null && !reflection && !fromCollection && moment == option,
+                selected: !reflection && !fromCollection && moment == option,
                 onSelected: sharing ? null : (_) => pickMoment(option),
               ),
             ChoiceChip(
@@ -226,7 +218,6 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
               selected: reflection,
               onSelected: sharing ? null : (_) => setState(() {
                 reflection = true;
-                prayer = null;
                 fromCollection = false;
                 card = dailyCard();
               }),

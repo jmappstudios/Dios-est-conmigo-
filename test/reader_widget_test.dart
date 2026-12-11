@@ -30,7 +30,16 @@ void main() {
       'chapters': List.generate(4, (i) => [[1, 'Texto de prueba ${i + 1}']]),
     });
     final data = ByteData.sublistView(Uint8List.fromList(utf8.encode(json)));
-    messenger.setMockMessageHandler('flutter/assets', (_) async => data);
+    messenger.setMockMessageHandler('flutter/assets', (message) async {
+      final path = utf8.decode(message!.buffer.asUint8List());
+      if (path == 'AssetManifest.bin') {
+        return const StandardMessageCodec().encodeMessage(<String, Object>{});
+      }
+      if (path.startsWith('assets/devotional/')) {
+        return ByteData.sublistView(base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4/+ECAAWxAsA4TWIOAAAAAElFTkSuQmCC'));
+      }
+      return data;
+    });
     addTearDown(() {
       rootBundle.clear();
       messenger.setMockMessageHandler('flutter/assets', null);

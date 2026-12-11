@@ -38,11 +38,21 @@ void main() {
       expect(devotionalArtFor(today, CardMoment.morning), isNot(devotionalArtFor(today, CardMoment.afternoon)));
     }
   });
-  test('Morning, afternoon and evening have different offline prayers', () async {
-    final prayers = await loadPrayers();
-    expect(prayers.keys, unorderedEquals(PrayerMoment.values));
-    expect(prayers.values.toSet(), hasLength(3));
-    expect(prayers.values.every((text) => text.endsWith('Amén.')), isTrue);
-    expect((await rootBundle.load('assets/devotional/noche.jpg')).lengthInBytes, greaterThan(1000));
+  test('Daily guided prayers have original text and valid gospel and psalm references', () async {
+    final prayers = <String>{};
+    for (var day = 8; day <= 10; day++) {
+      for (final moment in PrayerMoment.values) {
+        final reading = await loadPrayer(moment, DateTime(2026, 12, day));
+        expect(reading.meditation, isNotEmpty);
+        expect(reading.prayer, endsWith('Amén.'));
+        prayers.add(reading.prayer);
+        for (final address in [reading.gospel, reading.psalm]) {
+          final (reference, text) = await loadPrayerPassage(address);
+          expect(reference, isNotEmpty);
+          expect(text.split('\n\n'), hasLength(address[3] - address[2] + 1));
+        }
+      }
+    }
+    expect(prayers, hasLength(9));
   });
 }
