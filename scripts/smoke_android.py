@@ -13,7 +13,7 @@ def adb(*args):
     return subprocess.check_output(["adb", *args], text=True, timeout=45)
 
 
-def wait_for(label, timeout=60, checked=None):
+def wait_for(label, timeout=60, checked=None, exact=False):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -24,26 +24,26 @@ def wait_for(label, timeout=60, checked=None):
             time.sleep(1)
             continue
         for node in tree.iter("node"):
-            if (checked is None or node.get("checked") == checked) and any(
-                label in node.get(key, "") for key in ("text", "content-desc")
-            ):
+            names = [node.get(key, "") for key in ("text", "content-desc")]
+            matches = label in names if exact else any(label in name for name in names)
+            if matches and (checked is None or node.get("checked") == checked):
                 return node
         time.sleep(1)
     raise AssertionError(f"Android UI did not show {label!r}")
 
 
-def reveal(label, scroll=False):
-    try:
-        return wait_for(label, timeout=8 if scroll else 60)
-    except AssertionError:
-        if not scroll:
-            raise
-        adb("shell", "input", "swipe", "240", "775", "240", "330", "350")
-        return wait_for(label)
+def reveal(label, scroll=False, exact=False):
+    if scroll:
+        for _ in range(3):
+            try:
+                return wait_for(label, timeout=6, exact=exact)
+            except AssertionError:
+                adb("shell", "input", "swipe", "240", "775", "240", "330", "350")
+    return wait_for(label, exact=exact)
 
 
-def tap(label, scroll=False):
-    bounds = reveal(label, scroll).attrib["bounds"]
+def tap(label, scroll=False, exact=False):
+    bounds = reveal(label, scroll, exact).attrib["bounds"]
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", bounds))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
@@ -96,7 +96,7 @@ def verify_notification():
     tap("Oración nocturna")
     wait_for("Oración nocturna")
     wait_for("Meditación")
-    tap("Amén", scroll=True)
+    tap("Amén", scroll=True, exact=True)
     wait_for("Oración completada")
     print("Three illustrated notifications opened guided prayers; sharing and Amén were verified.")
 
