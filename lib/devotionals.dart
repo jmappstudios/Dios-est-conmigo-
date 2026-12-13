@@ -365,13 +365,19 @@ class _CardArt extends StatelessWidget {
                       ],
                     ),
                     Expanded(
-                      child: Center(
-                        child: Text(
-                          verse.verse,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontFamily: 'serif', fontSize: 30, height: 1.21,
-                            fontWeight: FontWeight.w600, color: ink,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: SizedBox(
+                            width: constraints.maxWidth,
+                            child: Text(
+                              verse.verse,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'serif', fontSize: 30, height: 1.21,
+                                fontWeight: FontWeight.w600, color: ink,
+                              ),
+                            ),
                           ),
                         ),
                       ),
