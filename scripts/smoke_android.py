@@ -73,14 +73,8 @@ def verify_notification():
     tap("Compartir imagen")
     wait_for("Oración de la mañana.")
     tap("Compartir imagen")
-    deadline = time.monotonic() + 25
-    while time.monotonic() < deadline:
-        activities = adb("shell", "dumpsys", "activity", "activities")
-        if "ChooserActivity" in activities:
-            break
-        time.sleep(1)
-    else:
-        raise AssertionError("The Android image chooser did not open")
+    # The activity can appear in dumpsys before the chooser accepts input.
+    wait_for("Sharing image", timeout=30, exact=True)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("Ajustes y recordatorios")
     tap("Probar la tarjeta de la tarde", scroll=True)
