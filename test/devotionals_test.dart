@@ -24,6 +24,28 @@ void main() {
     expect(coverB.lengthInBytes, greaterThan(1000));
     expect(coverA.buffer.asUint8List(), isNot(coverB.buffer.asUint8List()));
   });
+  test('Each time of day has 1000 unique offline verses before repeating', () async {
+    final references = <String>{};
+    final verseTexts = <String>{};
+    const cycleDays = 1000;
+    final firstDay = DateTime(2026, 12, 13);
+    for (final moment in CardMoment.values) {
+      for (var offset = 0; offset < cycleDays; offset++) {
+        final day = DateTime(firstDay.year, firstDay.month, firstDay.day + offset);
+        final verse = await loadDevotional(devotionalFor(day, moment));
+        final normalized = verse.verse.toLowerCase().replaceAll(
+          RegExp(r'[^a-záéíóúüñ0-9]+'),
+          ' ',
+        ).trim();
+        expect(references.add(verse.reference), isTrue, reason: verse.reference);
+        expect(verseTexts.add(normalized), isTrue, reason: verse.reference);
+      }
+      final repeatDay = DateTime(firstDay.year, firstDay.month, firstDay.day + cycleDays);
+      expect(devotionalFor(repeatDay, moment), devotionalFor(firstDay, moment));
+    }
+    expect(verseTexts, hasLength(2000));
+  });
+
   test('Daily reflections and the paper artwork change together at the civil date', () {
     final start = DateTime(2026, 12, 8);
     for (var offset = 0; offset < 14; offset++) {

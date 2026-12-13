@@ -5,7 +5,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v081"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v082"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 

@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 
 import 'bible.dart';
 import 'bible_paper.dart';
+import 'daily_verse_references.dart';
 import 'device_media.dart';
 
 enum CardMoment {
@@ -46,8 +47,11 @@ int devotionalDay(DateTime date) => DateTime.utc(date.year, date.month, date.day
     .difference(DateTime.utc(2020)).inDays;
 
 (int, int, int) devotionalFor(DateTime date, CardMoment moment) {
-  final half = devotionalReferences.length ~/ 2;
-  return devotionalReferences[devotionalDay(date) % half + moment.index * half];
+  final references = switch (moment) {
+    CardMoment.morning => morningDevotionals,
+    CardMoment.afternoon => afternoonDevotionals,
+  };
+  return references[devotionalDay(date) % references.length];
 }
 
 const dailyReflections = [

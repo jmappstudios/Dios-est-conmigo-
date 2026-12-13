@@ -2,7 +2,7 @@
 
 Aplicación Android en español de Juan Mejía. Incluye Biblia Reina-Valera 1909, palabra del día, oraciones, frases, favoritos, racha, juegos y recordatorios locales.
 
-## Vista previa 0.8.1+12
+## Vista previa 0.8.2+13
 
 La primera apertura normal del día muestra un dato bíblico y permite abrir directamente la Reina-Valera 1909 sin conexión o continuar al inicio. Los avisos abren directamente su oración. En Orar se muestra el catálogo integrado: nueve oraciones guiadas, tres por horario, con rotación diaria y repetición cada tres días. Inicio también incluye seis oraciones breves según el estado de ánimo.
 
@@ -15,7 +15,7 @@ La primera apertura normal del día muestra un dato bíblico y permite abrir dir
 - La música celestial suena suavemente en primer plano y se detiene durante la lectura en voz alta. En **Orar** puedes elegir lluvia, olas o silencio. Desactiva **Sonidos de la aplicación** en Ajustes para silenciar música, ambiente y efectos.
 - En **Juegos**, completa las metas de Inicial, Aprendiz, Explorador, Experto y Maestro. Puedes apagar los sonidos de acierto e intento.
 - En **Ajustes**, elige modo claro, oscuro o del sistema. El lector permite usar un papel distinto o volver a la apariencia de la app.
-- En **Frases y tarjetas bíblicas** hay 24 versículos escogidos de la edición incluida. Los avisos mantienen sus paisajes de mañana y tarde. Los versículos y la reflexión diaria se muestran como imágenes con papel marfil. Cada día cambian el texto, el tono del papel y la ilustración. Los versículos conservan la referencia al pie. Toca un aviso ilustrado para abrir su tarjeta, luego **Compartir imagen** para elegir una aplicación compatible. La publicación del estado se confirma en la aplicación de destino.
+- En **Frases y tarjetas bíblicas** hay 1.000 versículos para la mañana y 1.000 distintos para la tarde, tomados de la edición incluida. Cada horario muestra uno por fecha local y vuelve al primero al completar 1.000 días. Debajo de la tarjeta diaria se pueden consultar 24 versículos destacados. Los avisos mantienen sus paisajes de mañana y tarde. Los versículos y la reflexión diaria se muestran como imágenes con papel marfil. Cada día cambian el texto, el tono del papel y la ilustración. Los versículos conservan la referencia al pie. Toca un aviso ilustrado para abrir su tarjeta, luego **Compartir imagen** para elegir una aplicación compatible. La publicación del estado se confirma en la aplicación de destino.
 
 - La apariencia **Papel de Biblia** se aplica a toda la app. Incluye papel marfil, letra serif y un modo oscuro con tonos de papel tostado.
 - Los tres avisos ilustrados abren una oración guiada. El aviso nocturno muestra un versículo sobre una imagen de velas. Pulsa **Orar** para leer la meditación y la oración o compartir su tarjeta. Android controla si el aviso aparece como ventana emergente y cómo se expande.
@@ -25,9 +25,9 @@ La primera apertura normal del día muestra un dato bíblico y permite abrir dir
 
 ## Instalar y probar
 
-En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.8.1-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
+En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.8.2-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
 
-La vista previa usa `com.jmappstudios.dios_contigo.preview.v081` y puede coexistir con las vistas previas 0.4, 0.5, 0.6, 0.7 y 0.8.0. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
+La vista previa usa `com.jmappstudios.dios_contigo.preview.v082` y puede coexistir con las vistas previas 0.4, 0.5, 0.6, 0.7, 0.8.0 y 0.8.1. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
 
 ## Compilar
 
