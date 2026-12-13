@@ -32,7 +32,16 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  const Text('¿Cómo está tu corazón hoy?',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
  const SizedBox(height:12),
  Wrap(spacing:8,runSpacing:8,children:[for(int i=0;i<moods.length;i++) ChoiceChip(label:Text(moods[i],style:const TextStyle(fontSize:17)),selected:mood==i,onSelected:(v)=>setState(()=>mood=v?i:null))]),
- if(mood!=null) Padding(padding:const EdgeInsets.only(top:16),child:Text(moodPrayers[mood!],style:TextStyle(fontSize:size,height:1.5)))
+ if(mood!=null)...[
+   Padding(padding:const EdgeInsets.only(top:16),child:Text(moodPrayers[mood!],style:TextStyle(fontSize:size,height:1.5))),
+   TextButton.icon(
+     onPressed: () => openCard(DevotionalText(
+       moodPrayers[mood!], moods[mood!], isScripture: false, heading: 'Oración',
+     )),
+     icon: const Icon(Icons.image_outlined),
+     label: const Text('Compartir oración'),
+   ),
+ ]
  ])));
  SharedPreferences? prefs;
  int streak=0;
@@ -48,7 +57,6 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  bool soundEnabled = true;
  int notificationSerial = 0;
  DateTime? welcomeDate;
- late final prayerCounts = loadPrayerCounts();
 
  void leaveWelcome(int target) {
    final date = welcomeDate;
@@ -294,27 +302,6 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
    moodPanel(),
  ],
  if(page==2)...[
-   FutureBuilder<Map<PrayerMoment, int>>(
-     future: prefs == null ? null : prayerCounts,
-     builder: (context, snapshot) {
-       final counts = snapshot.data;
-       if (counts == null) return const SizedBox.shrink();
-       final total = counts.values.fold<int>(0, (sum, count) => sum + count);
-       return Card(
-         child: Padding(
-           padding: const EdgeInsets.all(16),
-           child: Text(
-             '$total oraciones guiadas sin conexión\n'
-             '${counts[PrayerMoment.morning]} de mañana, '
-             '${counts[PrayerMoment.afternoon]} de tarde y '
-             '${counts[PrayerMoment.evening]} de noche. '
-             'Cada día cambia la de cada horario. El ciclo se repite cada 1.000 días. '
-             'También hay ${moodPrayers.length} oraciones breves según cómo te sientas en Inicio.',
-           ),
-         ),
-       );
-     },
-   ),
    AmbientControls(soundEnabled: soundEnabled),
    for (final option in [PrayerMoment.morning, PrayerMoment.afternoon, PrayerMoment.evening])
      startReading(option.title, Icons.favorite_outline, 'Comenzar', () => openPrayer(option)),
@@ -332,8 +319,8 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
    readingsOnly: page == 8,
    completed: completedPrayers.contains(prayerCompletion),
    onAmen: completePrayer,
-   onShare: (prayer) => openCard(
-     DevotionalText(prayer, 'Oración de hoy', isScripture: false, heading: activePrayer.title),
+   onShare: (title, text) => openCard(
+     DevotionalText(text, activePrayer.title, isScripture: false, heading: title),
      date: prayerDate,
    ),
  ),

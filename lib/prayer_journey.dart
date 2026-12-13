@@ -57,7 +57,7 @@ class PrayerJourney extends StatefulWidget {
   final double fontSize;
   final bool soundEnabled, readingsOnly, completed;
   final VoidCallback onAmen;
-  final ValueChanged<String> onShare;
+  final void Function(String title, String text) onShare;
 
   @override
   State<PrayerJourney> createState() => _PrayerJourneyState();
@@ -112,9 +112,14 @@ class _PrayerJourneyState extends State<PrayerJourney> {
         if (!widget.readingsOnly)
           Wrap(spacing: 8, children: [
             TextButton.icon(
-              onPressed: () => widget.onShare(data.prayer),
+              onPressed: () => widget.onShare('Meditación', data.meditation),
               icon: const Icon(Icons.image_outlined),
-              label: const Text('Compartir imagen'),
+              label: const Text('Compartir meditación'),
+            ),
+            TextButton.icon(
+              onPressed: () => widget.onShare('Oración', data.prayer),
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('Compartir oración'),
             ),
             TextButton.icon(
               onPressed: () => copy(data),

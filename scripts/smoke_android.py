@@ -8,7 +8,7 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v083"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v084"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
@@ -73,12 +73,16 @@ def verify_notification(catalogue):
     tap("Oración de la mañana")
     wait_for("Meditación")
     wait_for("Oración de la mañana")
-    tap("Compartir imagen")
-    wait_for("Oración de la mañana.")
-    tap("Compartir imagen")
-    # The activity can appear in dumpsys before the chooser accepts input.
-    wait_for("Sharing image", timeout=30, exact=True)
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    for action, title in [("Compartir meditación", "Meditación"), ("Compartir oración", "Oración")]:
+        tap(action, exact=True)
+        wait_for(f"{title}. ")
+        tap("Compartir imagen", scroll=True, exact=True)
+        # Wait until Android is ready to accept the Back key.
+        wait_for("Sharing image", timeout=30, exact=True)
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        wait_for("Tarjetas bíblicas")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        wait_for("Compartir meditación")
     tap("Ajustes y recordatorios")
     tap("Probar la tarjeta de la tarde", scroll=True)
     check_notification("Oración de la tarde", catalogue["afternoon"])
@@ -95,7 +99,7 @@ def verify_notification(catalogue):
     wait_for("Meditación")
     tap("Amén", scroll=True, exact=True)
     wait_for("Oración completada")
-    print("Three illustrated notifications opened guided prayers; sharing and Amén were verified.")
+    print("Three illustrated notifications opened guided prayers; individual meditation and prayer images and Amén were verified.")
 
 
 def check_notification(greeting, entries):
