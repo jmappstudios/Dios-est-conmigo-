@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets('Guided prayer shows the meditation and marks completion from Amén', (tester) async {
+    await tester.runAsync(loadPrayerCounts);
     var completed = false;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
       child: StatefulBuilder(builder: (context, update) => PrayerJourney(

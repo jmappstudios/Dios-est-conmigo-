@@ -308,7 +308,7 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
              '${counts[PrayerMoment.morning]} de mañana, '
              '${counts[PrayerMoment.afternoon]} de tarde y '
              '${counts[PrayerMoment.evening]} de noche. '
-             'Cada día cambia la de cada horario. '
+             'Cada día cambia la de cada horario. El ciclo se repite cada 1.000 días. '
              'También hay ${moodPrayers.length} oraciones breves según cómo te sientas en Inicio.',
            ),
          ),

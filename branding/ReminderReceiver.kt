@@ -94,22 +94,6 @@ class ReminderReceiver : BroadcastReceiver() {
             return (utc.timeInMillis / 86_400_000).toInt()
         }
 
-        private fun openingVerse(context: Context, reading: JSONObject): Pair<String, String>? {
-            val address = reading.getJSONArray("psalm")
-            val chapter = address.getInt(1)
-            val number = address.getInt(2)
-            val file = (address.getInt(0) + 1).toString().padStart(2, '0')
-            val book = context.assets.open("flutter_assets/assets/bible/$file.json")
-                .bufferedReader().use { JSONObject(it.readText()) }
-            val verses = book.getJSONArray("chapters").getJSONArray(chapter - 1)
-            for (index in 0 until verses.length()) {
-                val verse = verses.getJSONArray(index)
-                if (verse.getInt(0) == number) return verse.getString(1) to
-                    "${book.getString("name")} $chapter:$number"
-            }
-            return null
-        }
-
         private fun prayerPicture(context: Context, slot: Int, excerpt: String): Bitmap? {
             val cover = runCatching {
                 context.assets.open("flutter_assets/assets/devotional/${covers[slot]}.jpg").use {
@@ -178,11 +162,8 @@ class ReminderReceiver : BroadcastReceiver() {
                     entries.getJSONObject(Math.floorMod(day, entries.length()))
                 }
             }.getOrNull()
-            val verse = if (slot == 1 && reading != null) runCatching {
-                openingVerse(context, reading)
-            }.getOrNull() else null
-            val message = if (verse != null) "${verse.first} — ${verse.second}"
-                else reading?.optString("prayer") ?: "Dedica este momento a la oración. Amén."
+            val message = reading?.optString("prayer")
+                ?: "Dedica este momento a la oración. Amén."
             val openIntent = Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra("devotionalSlot", slot)

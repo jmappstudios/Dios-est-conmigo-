@@ -60,38 +60,31 @@ void main() {
       expect(devotionalArtFor(today, CardMoment.morning), isNot(devotionalArtFor(today, CardMoment.afternoon)));
     }
   });
-  test('Daily guided prayers have original text and valid gospel and psalm references', () async {
+  test('All 3000 guided prayers are unique and each slot repeats after 1000 days', () async {
+    final counts = await loadPrayerCounts();
+    expect(counts, {for (final moment in PrayerMoment.values) moment: 1000});
     final prayers = <String>{};
-    for (var day = 8; day <= 10; day++) {
-      for (final moment in PrayerMoment.values) {
-        final reading = await loadPrayer(moment, DateTime(2026, 12, day));
-        expect(reading.meditation, isNotEmpty);
+    final meditations = <String>{};
+    final checkedPassages = <String>{};
+
+    for (final moment in PrayerMoment.values) {
+      Future<PrayerReading> readingFor(int offset) =>
+          loadPrayer(moment, DateTime(2026, 12, 13 + offset));
+
+      for (var offset = 0; offset < counts[moment]!; offset++) {
+        final reading = await readingFor(offset);
         expect(reading.prayer, endsWith('Amén.'));
-        prayers.add(reading.prayer);
+        expect(prayers.add(reading.prayer), isTrue, reason: '$moment, day $offset');
+        expect(meditations.add(reading.meditation), isTrue);
         for (final address in [reading.gospel, reading.psalm]) {
+          if (!checkedPassages.add(address.join(':'))) continue;
           final (reference, text) = await loadPrayerPassage(address);
           expect(reference, isNotEmpty);
           expect(text.split('\n\n'), hasLength(address[3] - address[2] + 1));
         }
       }
+      expect((await readingFor(counts[moment]!)).prayer, (await readingFor(0)).prayer);
     }
-    expect(prayers, hasLength(9));
+    expect(prayers, hasLength(3000));
   });
-  test(
-    'The offline catalogue has three distinct daily prayers per time of day',
-    () async {
-      final counts = await loadPrayerCounts();
-      expect(counts, {for (final moment in PrayerMoment.values) moment: 3});
-      for (final moment in PrayerMoment.values) {
-        final prayers = <String>[];
-        for (var i = 0; i < 4; i++) {
-          prayers.add(
-            (await loadPrayer(moment, DateTime(2026, 12, 10 + i))).prayer,
-          );
-        }
-        expect(prayers.take(3).toSet(), hasLength(3));
-        expect(prayers.last, prayers.first);
-      }
-    },
-  );
 }

@@ -31,9 +31,10 @@ class PrayerReading {
   final List<int> gospel, psalm;
 }
 
-Future<Map<String, dynamic>> _prayerData() async =>
-    jsonDecode(await rootBundle.loadString('assets/prayers.json'))
-        as Map<String, dynamic>;
+Future<Map<String, dynamic>> _prayerData() => rootBundle.loadStructuredData(
+  'assets/prayers.json',
+  (source) async => jsonDecode(source) as Map<String, dynamic>,
+);
 
 Future<Map<PrayerMoment, int>> loadPrayerCounts() async {
   final data = await _prayerData();
