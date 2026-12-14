@@ -14,16 +14,16 @@ if production and (not all(os.environ.get(key) for key in signing_variables)
                    or not Path(os.environ.get("ANDROID_UPLOAD_STORE", "")).is_file()):
     parser.error("Production requires an existing upload keystore and its signing environment variables.")
 
-res = Path("android/app/src/main/res/drawable")
+res = Path("android/app/src/main/res/drawable-nodpi")
 res.mkdir(parents=True, exist_ok=True)
-shutil.copyfile("branding/ic_bible.xml", res / "ic_bible.xml")
+shutil.copyfile("branding/ic_bible.png", res / "ic_bible.png")
 manifest = Path("android/app/src/main/AndroidManifest.xml")
 ns = "http://schemas.android.com/apk/res/android"
 ET.register_namespace("android", ns)
 tree = ET.parse(manifest)
 application = tree.getroot().find("application")
 assert application is not None
-application.set("{" + ns + "}label", "Dios Contigo" if production else "Dios Contigo 0.8.4 Pruebas")
+application.set("{" + ns + "}label", "Dios Contigo" if production else "Dios Contigo 0.8.5 Pruebas")
 application.set("{" + ns + "}icon", "@drawable/ic_bible")
 application.set("{" + ns + "}roundIcon", "@drawable/ic_bible")
 activity = application.find("activity")
@@ -86,7 +86,7 @@ source = gradle.read_text(encoding="utf-8")
 if not production:
     source, count = re.subn(
         r'applicationId = "com\.jmappstudios\.dios_contigo"',
-        'applicationId = "com.jmappstudios.dios_contigo.preview.v084"',
+        'applicationId = "com.jmappstudios.dios_contigo.preview.v085"',
         source,
     )
     assert count == 1, "Expected exactly one applicationId"
