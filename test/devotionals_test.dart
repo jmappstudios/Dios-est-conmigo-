@@ -1,3 +1,4 @@
+import 'package:dios_contigo/bible.dart';
 import 'package:dios_contigo/bible_welcome.dart';
 import 'package:dios_contigo/prayers.dart';
 import 'package:dios_contigo/devotionals.dart';
@@ -50,13 +51,20 @@ void main() {
   test('The two home daily cycles each have 1000 unique entries', () async {
     DateTime dateFor(int offset) => DateTime(2026, 12, 14 + offset);
     final facts = <String>{};
+    final citation = RegExp(r'^(.+) (\d+)(?::(\d+)(?:–(\d+))?)?$');
     final verses = <String>{};
     final references = <String>{};
     for (var day = 0; day < 1000; day++) {
       final date = dateFor(day);
       final (fact, reference) = bibleFactFor(date);
       expect(facts.add(fact), isTrue, reason: reference);
-      expect(reference, isNotEmpty);
+      final match = citation.firstMatch(reference)!;
+      final book = await BibleBook.load(bibleBookNames.indexOf(match[1]!));
+      final chapter = book.chapters[int.parse(match[2]!) - 1];
+      final first = int.parse(match[3] ?? '1');
+      final last = int.parse(match[4] ?? match[3] ?? '1');
+      expect(first, greaterThanOrEqualTo(1), reason: reference);
+      expect(last, inInclusiveRange(first, chapter.length), reason: reference);
       final verse = await loadDevotional(homeVerseFor(date));
       expect(references.add(verse.reference), isTrue, reason: verse.reference);
       expect(verses.add(verse.verse.trim().toLowerCase()), isTrue, reason: verse.reference);
