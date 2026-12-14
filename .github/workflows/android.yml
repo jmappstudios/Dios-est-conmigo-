@@ -60,8 +60,7 @@ jobs:
           grep -F "launchable-activity: name='com.jmappstudios.dios_contigo.MainActivity'" /tmp/apk-badging
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-debug.apk
-          "$AAPT" dump resources build/app/outputs/flutter-apk/app-debug.apk > /tmp/apk-resources
-          grep -A 4 -F 'drawable/ic_bible' /tmp/apk-resources | grep -E 'ic_bible\.png'
+          grep -F "application: label='Dios Contigo 0.8.5 Pruebas' icon='res/drawable-nodpi-v4/ic_bible.png'" /tmp/apk-badging
           "$AAPT" dump permissions build/app/outputs/flutter-apk/app-debug.apk | grep -F 'android.permission.POST_NOTIFICATIONS'
           "$AAPT" dump xmltree build/app/outputs/flutter-apk/app-debug.apk AndroidManifest.xml | grep -F 'com.jmappstudios.dios_contigo.ReminderReceiver'
       - uses: actions/upload-artifact@v5
