@@ -54,6 +54,9 @@ int devotionalDay(DateTime date) => DateTime.utc(date.year, date.month, date.day
   return references[devotionalDay(date) % references.length];
 }
 
+(int, int, int) homeVerseFor(DateTime date) =>
+    homeDailyVerses[devotionalDay(date) % homeDailyVerses.length];
+
 const dailyReflections = [
   'Que la paz de Dios acompañe cada paso de tu camino.',
   'Hoy es una nueva oportunidad para agradecer.',

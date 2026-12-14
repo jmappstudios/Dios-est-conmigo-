@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'device_media.dart';
@@ -52,7 +54,8 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  int returnFromCard = 0;
  PrayerMoment activePrayer = PrayerMoment.morning;
  DateTime prayerDate = DateTime.now();
- int visibleDay = localPrayerDay(DateTime.now());
+ DateTime dailyDate = DateTime.now();
+ Timer? dailyRefresh;
  final completedPrayers = <String>{};
  bool soundEnabled = true;
  int notificationSerial = 0;
@@ -76,11 +79,13 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
      if (call.method == 'cardAvailable') await readNotificationCard();
    });
    restore();
-   loadDailyVerse();
+   loadDailyVerse(dailyDate);
+   scheduleDailyRefresh();
  }
 
  @override
  void dispose() {
+   dailyRefresh?.cancel();
    WidgetsBinding.instance.removeObserver(this);
    reminderChannel.setMethodCallHandler(null);
    super.dispose();
@@ -109,12 +114,29 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  @override
  void didChangeAppLifecycleState(AppLifecycleState state) {
    if (state != AppLifecycleState.resumed || !mounted) return;
-   final today = localPrayerDay(DateTime.now());
-   if (visibleDay != today) {
-     visibleDay = today;
-     loadDailyVerse();
-   }
-   setState(() {});
+   refreshDailyContent();
+ }
+
+ void scheduleDailyRefresh() {
+   dailyRefresh?.cancel();
+   final now = DateTime.now();
+   final midnight = DateTime(now.year, now.month, now.day + 1);
+   dailyRefresh = Timer(midnight.difference(now), refreshDailyContent);
+ }
+
+ void refreshDailyContent() {
+   final now = DateTime.now();
+   final changed = localPrayerDay(dailyDate) != localPrayerDay(now);
+   setState(() {
+     dailyDate = now;
+     if (changed) {
+       dailyVerse = null;
+       dailyReference = null;
+       if (welcomeDate != null) welcomeDate = now;
+     }
+   });
+   if (changed) loadDailyVerse(now);
+   scheduleDailyRefresh();
  }
 
  void openPrayer(PrayerMoment moment, {bool readings = false, DateTime? date}) {
@@ -178,19 +200,23 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  void toggleFavorite(String text){setState(()=>favorites.contains(text)?favorites.remove(text):favorites.add(text));prefs?.setStringList('favorites',favorites.toList());}
  int page=0; double size=22; final favorites=<String>{};
  String? dailyVerse, dailyReference;
- Future<void> loadDailyVerse() async {
+ Future<void> loadDailyVerse(DateTime date) async {
+   final day = localPrayerDay(date);
    try {
-     final book = await BibleBook.load(day % bibleBookNames.length);
-     final chapterIndex = (day ~/ bibleBookNames.length) % book.chapters.length;
-     final chapter = book.chapters[chapterIndex];
-     final verse = chapter[(day ~/ 11) % chapter.length];
-     if (!mounted) return;
-     setState(() { dailyVerse = verse.text; dailyReference = '${book.name} ${chapterIndex+1}:${verse.number}'; });
+     final verse = await loadDevotional(homeVerseFor(date));
+     if (!mounted || localPrayerDay(dailyDate) != day) return;
+     setState(() {
+       dailyVerse = verse.verse;
+       dailyReference = verse.reference;
+     });
    } catch (_) {
-     if (mounted) setState(() { dailyVerse = null; dailyReference = null; });
+     if (!mounted || localPrayerDay(dailyDate) != day) return;
+     setState(() {
+       dailyVerse = null;
+       dailyReference = null;
+     });
    }
  }
- int get day=>DateTime.now().difference(DateTime(2020)).inDays;
  Widget entry(String text)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(text,style:TextStyle(fontSize:size,height:1.5)),Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Favorito',onPressed:()=>toggleFavorite(text),icon:Icon(favorites.contains(text)?Icons.favorite:Icons.favorite_border)))])));
  Widget link(String label,int target,IconData icon)=>Builder(builder: (context) {
    final colors = Theme.of(context).colorScheme;
@@ -254,7 +280,7 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
    ));
 
  Widget bibleFact() => Builder(builder: (context) {
-   final (fact, reference) = bibleFactFor(DateTime.now());
+   final (fact, reference) = bibleFactFor(dailyDate);
    final colors = Theme.of(context).colorScheme;
    return Card(
      color: colors.primaryContainer,

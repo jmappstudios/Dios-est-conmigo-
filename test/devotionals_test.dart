@@ -1,3 +1,4 @@
+import 'package:dios_contigo/bible_welcome.dart';
 import 'package:dios_contigo/prayers.dart';
 import 'package:dios_contigo/devotionals.dart';
 import 'package:flutter/services.dart';
@@ -44,6 +45,24 @@ void main() {
       expect(devotionalFor(repeatDay, moment), devotionalFor(firstDay, moment));
     }
     expect(verseTexts, hasLength(2000));
+  });
+
+  test('The two home daily cycles each have 1000 unique entries', () async {
+    DateTime dateFor(int offset) => DateTime(2026, 12, 14 + offset);
+    final facts = <String>{};
+    final verses = <String>{};
+    final references = <String>{};
+    for (var day = 0; day < 1000; day++) {
+      final date = dateFor(day);
+      final (fact, reference) = bibleFactFor(date);
+      expect(facts.add(fact), isTrue, reason: reference);
+      expect(reference, isNotEmpty);
+      final verse = await loadDevotional(homeVerseFor(date));
+      expect(references.add(verse.reference), isTrue, reason: verse.reference);
+      expect(verses.add(verse.verse.trim().toLowerCase()), isTrue, reason: verse.reference);
+    }
+    expect(bibleFactFor(dateFor(1000)), bibleFactFor(dateFor(0)));
+    expect(homeVerseFor(dateFor(1000)), homeVerseFor(dateFor(0)));
   });
 
   test('Daily reflections and the paper artwork change together at the civil date', () {

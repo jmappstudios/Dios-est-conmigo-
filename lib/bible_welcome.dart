@@ -1,29 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'daily_bible_facts.dart';
 import 'prayers.dart';
 
-(String, String) bibleFactFor(DateTime date) {
-  const facts = [
-    (
-      'El Salmo 117 tiene dos versículos y ambos invitan a alabar a Dios.',
-      'Salmos 117',
-    ),
-    ('Rut decidió acompañar a Noemí y hacer suyo su pueblo.', 'Rut 1:16'),
-    (
-      'Jesús comparó el reino de los cielos con una semilla de mostaza.',
-      'Mateo 13:31–32',
-    ),
-    (
-      'Lucas cuenta que un samaritano se detuvo para atender a un herido.',
-      'Lucas 10:33–34',
-    ),
-    (
-      'Un proverbio compara la alegría con una medicina y la tristeza con la pérdida de fuerzas.',
-      'Proverbios 17:22',
-    ),
-  ];
-  return facts[localPrayerDay(date) % facts.length];
-}
+(String, String) bibleFactFor(DateTime date) =>
+    dailyBibleFacts[localPrayerDay(date) % dailyBibleFacts.length];
 
 class BibleWelcome extends StatelessWidget {
   const BibleWelcome({
