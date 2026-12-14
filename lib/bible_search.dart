@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'bible_paper.dart';
 import 'bible.dart';
 
 typedef BibleMatch = (int book, int chapter, BibleVerse verse);
@@ -38,7 +39,16 @@ Future<List<BibleMatch>> searchBible(String query) async {
 }
 
 class BibleSearch extends SearchDelegate<BibleMatch> {
-  BibleSearch() : super(searchFieldLabel: 'Texto o referencia bíblica');
+  BibleSearch(this.paperTheme) : super(searchFieldLabel: 'Texto o referencia bíblica');
+  final ThemeData paperTheme;
+
+  @override
+  ThemeData appBarTheme(BuildContext context) => paperTheme;
+
+  Widget paper(Widget child) => CustomPaint(
+    painter: BiblePaper(dark: paperTheme.brightness == Brightness.dark),
+    child: child,
+  );
   @override
   List<Widget> buildActions(BuildContext context) => [
     IconButton(tooltip: 'Borrar búsqueda', onPressed: () => query = '', icon: const Icon(Icons.clear)),
@@ -46,14 +56,14 @@ class BibleSearch extends SearchDelegate<BibleMatch> {
   @override
   Widget buildLeading(BuildContext context) => BackButton(onPressed: () => Navigator.pop(context));
   @override
-  Widget buildSuggestions(BuildContext context) => Center(
+  Widget buildSuggestions(BuildContext context) => paper(Center(
     child: Padding(
       padding: const EdgeInsets.all(24),
       child: TextButton(onPressed: () => showResults(context), child: const Text('Buscar en la Biblia')),
     ),
-  );
+  ));
   @override
-  Widget buildResults(BuildContext context) => _SearchResults(key: ValueKey(query), query: query, onSelect: (result) => close(context, result));
+  Widget buildResults(BuildContext context) => paper(_SearchResults(key: ValueKey(query), query: query, onSelect: (result) => close(context, result)));
 }
 
 class _SearchResults extends StatefulWidget {

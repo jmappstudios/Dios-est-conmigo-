@@ -1,11 +1,14 @@
 """Install the CI APK and exercise the reader offline on an Android emulator."""
+from datetime import date
+import json
 import re
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+import zipfile
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v05"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v086"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
@@ -13,24 +16,37 @@ def adb(*args):
     return subprocess.check_output(["adb", *args], text=True, timeout=45)
 
 
-def wait_for(label):
-    deadline = time.monotonic() + 60
+def wait_for(label, timeout=60, checked=None, exact=False):
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
+            adb("shell", "rm", "-f", "/sdcard/dios-smoke.xml")
             adb("shell", "uiautomator", "dump", "/sdcard/dios-smoke.xml")
             tree = ET.fromstring(adb("shell", "cat", "/sdcard/dios-smoke.xml"))
         except (ET.ParseError, subprocess.CalledProcessError):
             time.sleep(1)
             continue
         for node in tree.iter("node"):
-            if any(label in node.get(key, "") for key in ("text", "content-desc")):
+            names = [node.get(key, "") for key in ("text", "content-desc")]
+            matches = label in names if exact else any(label in name for name in names)
+            if matches and (checked is None or node.get("checked") == checked):
                 return node
         time.sleep(1)
     raise AssertionError(f"Android UI did not show {label!r}")
 
 
-def tap(label):
-    bounds = wait_for(label).attrib["bounds"]
+def reveal(label, scroll=False, exact=False):
+    if scroll:
+        for _ in range(3):
+            try:
+                return wait_for(label, timeout=6, exact=exact)
+            except AssertionError:
+                adb("shell", "input", "swipe", "240", "775", "240", "330", "350")
+    return wait_for(label, exact=exact)
+
+
+def tap(label, scroll=False, exact=False):
+    bounds = reveal(label, scroll, exact).attrib["bounds"]
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", bounds))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
@@ -41,21 +57,62 @@ def launch():
         raise AssertionError(result)
 
 
-def verify_notification():
+def verify_notification(catalogue):
     # Return to a known home screen before locating the settings action.
     adb("shell", "am", "force-stop", PACKAGE)
     launch()
     wait_for("Dios Contigo")
     tap("Ajustes y recordatorios")
-    wait_for("Las notificaciones necesitan permiso")
+    tap("Sonidos de la aplicación")
+    wait_for("Sonidos de la aplicación", checked="false")
+    reveal("Las notificaciones necesitan permiso", scroll=True)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
-    tap("Probar notificación ahora")
+    tap("Probar notificación ahora", scroll=True)
+    check_notification("Oración de la mañana", catalogue["morning"])
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    tap("Oración de la mañana")
+    wait_for("Meditación")
+    wait_for("Oración de la mañana")
+    for action, title in [("Compartir meditación", "Meditación"), ("Compartir oración", "Oración")]:
+        tap(action, exact=True)
+        wait_for(f"{title}. ")
+        tap("Compartir imagen", scroll=True, exact=True)
+        # Wait until Android is ready to accept the Back key.
+        wait_for("Sharing image", timeout=30, exact=True)
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        wait_for("Tarjetas bíblicas")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        wait_for("Compartir meditación")
+    tap("Ajustes y recordatorios")
+    tap("Probar la tarjeta de la tarde", scroll=True)
+    check_notification("Oración de la tarde", catalogue["afternoon"])
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    tap("Oración de la tarde")
+    wait_for("Meditación")
+    wait_for("Oración de la tarde")
+    tap("Ajustes y recordatorios")
+    tap("Probar la oración nocturna", scroll=True)
+    check_notification("Oración nocturna", catalogue["evening"])
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    tap("Oración nocturna")
+    wait_for("Oración nocturna")
+    wait_for("Meditación")
+    tap("Amén", scroll=True, exact=True)
+    wait_for("Oración completada")
+    print("Three illustrated notifications opened guided prayers; individual meditation and prayer images and Amén were verified.")
+
+
+def check_notification(greeting, entries):
+    local_date = date.fromisoformat(adb("shell", "date", "+%Y-%m-%d").strip())
+    day = (local_date - date(1970, 1, 1)).days
+    prayer = entries[day % len(entries)]["prayer"]
     # Posting crosses the Flutter channel and Android notification service.
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         report = adb("shell", "dumpsys", "notification", "--noredact")
-        if f"pkg={PACKAGE}" in report and "Buenos días · Dios Contigo" in report:
-            print("Android 35 reported the optional test notification.")
+        if (f"pkg={PACKAGE}" in report and greeting in report
+                and prayer in report and "BigPictureStyle" in report and ("Orar" in report or "actions=1" in report)):
+            print(f"Android 35 reported the optional test notification: {greeting}.")
             return
         time.sleep(1)
     print("\n".join(line for line in report.splitlines() if PACKAGE in line))
@@ -63,6 +120,8 @@ def verify_notification():
 
 
 def main():
+    with zipfile.ZipFile(sys.argv[1]) as apk:
+        catalogue = json.loads(apk.read("assets/flutter_assets/assets/prayers.json"))
     print(adb("install", sys.argv[1]), end="")
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
@@ -74,17 +133,18 @@ def main():
     try:
         launch()
         wait_for("Dios Contigo")
-        tap("Biblia")
+        wait_for("¿Sabías esto?")
+        tap("Abrir la Biblia", scroll=True, exact=True)
         wait_for("Génesis 1")
         wait_for("EN el principio")
         tap("Capítulo siguiente")
         wait_for("Génesis 2")
         adb("shell", "am", "force-stop", PACKAGE)
         launch()
-        tap("Biblia")
+        tap("Pestaña 2 de 5")
         wait_for("Génesis 2")
         print("Installed, opened Bible offline, changed chapter and restored it after force-stop.")
-        verify_notification()
+        verify_notification(catalogue)
     except Exception:
         print(adb("logcat", "-d", "-t", "250", "AndroidRuntime:E", "flutter:V", "ActivityTaskManager:W", "*:S"), flush=True)
         print(adb("shell", "cat", "/sdcard/dios-smoke.xml"), flush=True)
