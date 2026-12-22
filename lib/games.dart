@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'bible.dart';
 import 'device_media.dart';
+import 'growth_progress.dart';
 import 'test_ad.dart';
 
 class PracticeQuestion {
@@ -219,6 +221,9 @@ class _GameHubState extends State<GameHub> {
     if (selected == null || index >= roundLength) return;
     setState(() {
       index++;
+      if (index == roundLength) {
+        unawaited(GrowthProgress.recordGameRound(widget.prefs, DateTime.now()));
+      }
       selected = null;
       if (index == roundLength && level.passed(score, roundLength) &&
           level.index == unlocked && unlocked < GameLevel.values.length - 1) {

@@ -2,7 +2,7 @@
 
 Borrador para revisión por Juan Mejía antes de publicarlo como política de la aplicación.
 
-Dios Contigo permite leer la Biblia, orar y jugar sin crear una cuenta. Guarda en el dispositivo el capítulo reciente, tamaño de letra, modo de lectura y apariencia, favoritos, racha, historial, niveles y sonidos de juegos, y horarios de recordatorios. La aplicación no usa un servidor propio para estos datos. Puedes borrarlos desde Ajustes de Android → Aplicaciones → Dios Contigo → Almacenamiento. Android puede incluir preferencias en sus copias de seguridad si la opción de copia está habilitada.
+Dios Contigo permite leer la Biblia, orar y jugar sin crear una cuenta. Guarda en el dispositivo el capítulo reciente, tamaño de letra, modo de lectura y apariencia, favoritos, racha, historial, niveles y sonidos de juegos, y horarios de recordatorios, sesiones diarias y rondas del reto semanal. El diario de oración guarda notas voluntarias en las preferencias locales, sin una capa de cifrado independiente; puedes editarlas o eliminarlas dentro del diario. No se envían a un servidor de la app ni se comparten automáticamente. La aplicación no usa un servidor propio para estos datos. Puedes borrarlos desde Ajustes de Android → Aplicaciones → Dios Contigo → Almacenamiento. Android puede incluir preferencias en sus copias de seguridad si la opción de copia está habilitada.
 
 La aplicación solicita permiso de notificaciones cuando activas un recordatorio o solicitas una notificación de prueba. Los avisos se programan en el dispositivo. Puedes desactivarlos dentro de la aplicación o gestionar el permiso en Android. El audio entrega el texto al motor de voz seleccionado en Android y elige una voz española que el motor declara disponible sin conexión.
 

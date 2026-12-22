@@ -8,7 +8,7 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v087"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v090"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
