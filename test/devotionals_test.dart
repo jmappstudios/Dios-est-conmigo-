@@ -3,6 +3,9 @@ import 'package:dios_contigo/bible_welcome.dart';
 import 'package:dios_contigo/prayers.dart';
 import 'package:dios_contigo/devotionals.dart';
 import 'package:flutter/services.dart';
+import 'package:dios_contigo/share_links.dart';
+import 'package:dios_contigo/expandable_verse.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -87,6 +90,51 @@ void main() {
       expect(devotionalArtFor(today, CardMoment.morning), isNot(devotionalArtFor(today, CardMoment.afternoon)));
     }
   });
+  test('365 independent reflections and all 14 card designs rotate over dates', () {
+    final date = DateTime(2026, 12, 21);
+    final reflections = <String>{};
+    final art = <int>{};
+    final welcome = <int>{};
+    for (var i = 0; i < 365; i++) {
+      final day = DateTime(date.year, date.month, date.day + i);
+      final reflection = reflectionFor(day);
+      expect(reflections.add(reflection.verse), isTrue);
+      expect(reflection.isScripture, isFalse);
+      expect(reflection.heading, 'Reflexión del día');
+      art.add(devotionalArtFor(day, CardMoment.morning));
+      welcome.add(bibleFactArtFor(day));
+    }
+    expect(reflections, hasLength(365));
+    expect(art, hasLength(14));
+    expect(welcome, hasLength(7));
+    expect(reflectionFor(DateTime(date.year, date.month, date.day + 365)).verse,
+      reflectionFor(date).verse);
+  });
+
+  test('Sharing labels the store URL as planned until publication', () {
+    expect(cardShareCaption(publicLink: false, preview: true), contains('aún no publicado'));
+    expect(cardShareCaption(publicLink: false, preview: true), contains(storeUrl));
+    expect(cardShareCaption(publicLink: false, preview: false), isNot(contains(storeUrl)));
+    expect(cardShareCaption(publicLink: true, preview: false), contains('Descarga gratis'));
+    expect(cardShareCaption(publicLink: true, preview: false), contains(storeUrl));
+  });
+
+  testWidgets('A long daily verse expands fully and collapses without truncating its source', (tester) async {
+    final verse = List.filled(30, 'En el principio crió Dios los cielos y la tierra.').join(' ');
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: Center(child: SizedBox(width: 220, child: ExpandableVerse(verse,
+        style: const TextStyle(fontSize: 24)))),
+    ))));
+    expect(tester.widget<Text>(find.text(verse)).maxLines, 5);
+    await tester.tap(find.text('Leer versículo completo'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text(verse)).maxLines, isNull);
+    await tester.ensureVisible(find.text('Mostrar menos'));
+    await tester.tap(find.text('Mostrar menos'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text(verse)).maxLines, 5);
+  });
+
   test('All 3000 guided prayers are unique and each slot repeats after 1000 days', () async {
     final counts = await loadPrayerCounts();
     expect(counts, {for (final moment in PrayerMoment.values) moment: 1000});

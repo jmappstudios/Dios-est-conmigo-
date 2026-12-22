@@ -21,6 +21,12 @@ Una actualización Android mantiene datos cuando coinciden el identificador y el
 
 En Play Console prepara ficha, imágenes, clasificación de contenido, público objetivo, período de pruebas aplicable a la cuenta, declaración de anuncios y Seguridad de los datos. Incluye una URL pública de la política de privacidad y revisa los requisitos vigentes de API objetivo y bibliotecas nativas. Verifica en una pista interna que el paquete existe, arranca y lee offline antes de solicitar publicación.
 
+## Tamaño y enlaces al compartir
+
+La vista previa universal presenta tres ABI; el artefacto ARM64 omite las bibliotecas que no necesita un teléfono compatible. Ambos incluyen la misma Biblia, audios y tarjetas. Para la distribución definitiva usa el AAB firmado en modo release: Google Play entrega los APK optimizados por dispositivo, sin el motor de depuración. Mide el tamaño de descarga desde Play Console o bundletool; no deduzcas el peso final a partir de la APK debug.
+
+Una vez comprobada públicamente la ficha de `com.jmappstudios.dios_contigo`, añade `--dart-define=ENABLE_STORE_LINK=true` al comando de compilación release (también al comando con anuncios, si corresponde). Se activa el texto «Descarga gratis» junto con la imagen, sin prometer un enlace antes de publicar. Algunos receptores omiten el texto asociado a imágenes; la tarjeta tiene un botón para copiar el enlace.
+
 ## AdMob
 
 La vista previa usa identificadores de muestra y solicitudes no personalizadas. La variante con anuncios de producción tiene configurados los identificadores facilitados por Juan para Dios Contigo. Una vez confirmados público objetivo, mensajes de privacidad UMP en AdMob, consentimiento, declaraciones de Seguridad de los datos, política de privacidad, verificación app-ads.txt y ficha de Google Play, en un checkout limpio con firma autorizada ejecuta:

@@ -81,7 +81,7 @@ internal class DeviceMedia(private val activity: MainActivity) {
         }
     }
 
-    private fun share(bytes: ByteArray) {
+    private fun share(bytes: ByteArray, caption: String) {
         require(bytes.isNotEmpty() && bytes.size <= 8 * 1024 * 1024)
         val directory = File(activity.cacheDir, "devotional_share").apply { mkdirs() }
         val expiry = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
@@ -92,6 +92,7 @@ internal class DeviceMedia(private val activity: MainActivity) {
         val share = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
+            if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
             clipData = ClipData.newUri(activity.contentResolver, "Dios Contigo", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -116,7 +117,11 @@ internal class DeviceMedia(private val activity: MainActivity) {
                     val id = if (call.arguments == true) correct else incorrect
                     if (foreground && soundEnabled && id in loaded) effects.play(id, .6f, .6f, 1, 0, 1f)
                 }
-                "shareCard" -> share(call.arguments as ByteArray)
+                "shareCard" -> {
+                    val bytes = call.argument<ByteArray>("bytes") ?: error("Missing image")
+                    val caption = call.argument<String>("caption").orEmpty()
+                    share(bytes, caption)
+                }
                 else -> { result.notImplemented(); return }
             }
             result.success(null)

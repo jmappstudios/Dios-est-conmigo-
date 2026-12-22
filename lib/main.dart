@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'device_media.dart';
 import 'devotionals.dart';
+import 'expandable_verse.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'bible.dart';
 import 'bible_paper.dart';
@@ -255,8 +256,8 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
        const SizedBox(height: 20),
        const Text('Palabra del día', style: TextStyle(fontWeight: FontWeight.w700)),
        const SizedBox(height: 8),
-       Text(verse ?? 'Cargando palabra del día…',
-         maxLines: 5, overflow: TextOverflow.ellipsis,
+       ExpandableVerse(verse ?? 'Cargando palabra del día…',
+         key: ValueKey((localPrayerDay(dailyDate), reference)),
          style: TextStyle(fontSize: size + 2, height: 1.42)),
        if (text != null) ...[
          const SizedBox(height: 8),

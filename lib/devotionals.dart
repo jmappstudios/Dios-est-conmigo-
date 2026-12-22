@@ -3,11 +3,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 import 'bible.dart';
 import 'bible_paper.dart';
 import 'daily_verse_references.dart';
 import 'device_media.dart';
+import 'daily_reflections.dart';
+import 'share_links.dart';
 
 enum CardMoment {
   morning('Mañana', 'Buenos días', 'amanecer'),
@@ -57,28 +60,15 @@ int devotionalDay(DateTime date) => DateTime.utc(date.year, date.month, date.day
 (int, int, int) homeVerseFor(DateTime date) =>
     homeDailyVerses[devotionalDay(date) % homeDailyVerses.length];
 
-const dailyReflections = [
-  'Que la paz de Dios acompañe cada paso de tu camino.',
-  'Hoy es una nueva oportunidad para agradecer.',
-  'Que Dios bendiga tu hogar y a toda tu familia.',
-  'Haz una pausa y confía a Dios lo que hoy te preocupa.',
-  'La gratitud te ayuda a reconocer el bien en los días sencillos.',
-  'Que tus palabras traigan consuelo a quien hoy lo necesita.',
-  'Recibe este día con esperanza y comparte la paz que buscas.',
-  'En la prisa del día, reserva un momento para escuchar.',
-  'Una palabra amable puede acompañar a quien se siente solo.',
-  'Pide sabiduría para elegir lo que construye paz.',
-  'Al terminar el día, da gracias por el bien que pudiste hacer.',
-];
-
 DevotionalText reflectionFor(DateTime date) => DevotionalText(
   dailyReflections[devotionalDay(date) % dailyReflections.length],
   'Reflexión de fe',
   isScripture: false,
+  heading: 'Reflexión del día',
 );
 
 int devotionalArtFor(DateTime date, CardMoment moment) =>
-    (devotionalDay(date) + 3 * moment.index) % 7;
+    (devotionalDay(date) + 3 * moment.index) % 14;
 
 class DevotionalCards extends StatefulWidget {
   const DevotionalCards({
@@ -184,9 +174,10 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
         if (png == null) throw StateError('PNG unavailable');
         if (!mounted) return;
-        await DeviceMedia.channel.invokeMethod<void>('shareCard', png.buffer.asUint8List(
-          png.offsetInBytes, png.lengthInBytes,
-        ));
+        await DeviceMedia.channel.invokeMethod<void>('shareCard', {
+          'bytes': png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+          'caption': shareCaption,
+        });
       } finally {
         image.dispose();
       }
@@ -272,6 +263,19 @@ class _DevotionalCardsState extends State<DevotionalCards> with WidgetsBindingOb
                     onPressed: () => widget.toggleFavorite(verse.favorite),
                   ),
                 ]),
+                if (canCopyStoreLink)
+                  TextButton.icon(
+                    icon: const Icon(Icons.link),
+                    label: Text(storeLinkEnabled ? 'Copiar enlace de descarga' : 'Copiar enlace previsto'),
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: storeUrl));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(storeLinkEnabled ? 'Enlace copiado' : 'Enlace previsto copiado; todavía no publicado.'),
+                        ));
+                      }
+                    },
+                  ),
               ],
             );
           },
@@ -321,11 +325,26 @@ class _CardArt extends StatelessWidget {
     Icons.star_outline, Icons.terrain_outlined, Icons.nightlight_outlined,
   ];
 
-  static const ink = Color(0xff241b10);
-  static const olive = Color(0xff59582d);
+  static const paperInk = Color(0xff241b10);
+  static const paperAccent = Color(0xff59582d);
+  static const palettes = [
+    (Color(0xff152c27), Color(0xff43674d), Color(0xfff6dda8)),
+    (Color(0xff192d4b), Color(0xff426481), Color(0xffdceafb)),
+    (Color(0xff4a2431), Color(0xff895466), Color(0xffffd9b0)),
+    (Color(0xff34304d), Color(0xff5b5980), Color(0xffeadcff)),
+    (Color(0xff3c2919), Color(0xff785d38), Color(0xffffe3ad)),
+    (Color(0xff15393f), Color(0xff386e70), Color(0xffc6ece7)),
+    (Color(0xff362d40), Color(0xff756074), Color(0xffffe3e4)),
+  ];
 
   @override
-  Widget build(BuildContext context) => AspectRatio(
+  Widget build(BuildContext context) {
+    final index = variant % ornaments.length;
+    final modern = variant.isOdd;
+    final (start, end, accent) = palettes[index];
+    final ink = modern ? const Color(0xfffff7e7) : paperInk;
+    final olive = modern ? accent : paperAccent;
+    return AspectRatio(
     aspectRatio: 9 / 16,
     child: FittedBox(
       child: SizedBox(
@@ -335,19 +354,37 @@ class _CardArt extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              CustomPaint(painter: BiblePaper(variant: variant, ornate: true)),
+              if (modern)
+                DecoratedBox(decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft, end: Alignment.bottomRight,
+                    colors: [start, end, start],
+                  ),
+                ))
+              else
+                CustomPaint(painter: BiblePaper(variant: index, ornate: true)),
+              if (modern)
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: DecoratedBox(decoration: BoxDecoration(
+                      border: Border.all(color: accent.withValues(alpha: 0.48)),
+                      borderRadius: BorderRadius.circular(80),
+                    )),
+                  ),
+                ),
               Positioned(
                 top: 176, left: 76, right: 76,
-                child: Icon(ornaments[variant], size: 210, color: const Color(0x10704b2b)),
+                child: Icon(ornaments[index], size: 210, color: modern ? accent.withValues(alpha: 0.13) : const Color(0x10704b2b)),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(49, 48, 40, 40),
+                padding: modern ? const EdgeInsets.fromLTRB(40, 56, 40, 48) : const EdgeInsets.fromLTRB(49, 48, 40, 40),
                 child: Column(
                   children: [
                     Text(
                       verse.heading,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'serif', fontStyle: FontStyle.italic,
                         fontSize: 27, color: ink,
                       ),
@@ -356,15 +393,15 @@ class _CardArt extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const SizedBox(width: 44, child: Divider(color: olive)),
+                        SizedBox(width: 44, child: Divider(color: olive)),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Icon(
-                            ornaments[variant],
+                            ornaments[index],
                             size: 20, color: olive,
                           ),
                         ),
-                        const SizedBox(width: 44, child: Divider(color: olive)),
+                        SizedBox(width: 44, child: Divider(color: olive)),
                       ],
                     ),
                     Expanded(
@@ -375,8 +412,8 @@ class _CardArt extends StatelessWidget {
                             width: constraints.maxWidth,
                             child: Text(
                               verse.verse,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
+                              textAlign: modern ? TextAlign.left : TextAlign.center,
+                              style: TextStyle(
                                 fontFamily: 'serif', fontSize: 30, height: 1.21,
                                 fontWeight: FontWeight.w600, color: ink,
                               ),
@@ -385,22 +422,22 @@ class _CardArt extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 132, child: Divider(color: olive)),
+                    SizedBox(width: 132, child: Divider(color: olive)),
                     const SizedBox(height: 12),
                     Text(
                       verse.reference,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'serif', fontStyle: FontStyle.italic,
                         fontSize: 24, color: ink,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    if (verse.isScripture) const Text('Reina-Valera 1909', style: TextStyle(
+                    if (verse.isScripture) Text('Reina-Valera 1909', style: TextStyle(
                       fontFamily: 'serif', fontSize: 14, color: olive,
                     )),
                     const SizedBox(height: 16),
-                    Text(verse.isScripture ? '${moment.greeting} · Dios Contigo' : 'Dios Contigo', style: const TextStyle(
+                    Text(verse.isScripture ? '${moment.greeting} · Dios Contigo' : 'Dios Contigo', style: TextStyle(
                       fontFamily: 'serif', fontSize: 13, color: olive,
                     )),
                   ],
@@ -411,5 +448,6 @@ class _CardArt extends StatelessWidget {
         ),
       ),
     ),
-  );
+    );
+  }
 }
