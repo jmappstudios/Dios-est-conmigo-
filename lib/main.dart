@@ -12,6 +12,7 @@ import 'bible_welcome.dart';
 import 'prayers.dart';
 import 'prayer_journey.dart';
 import 'games.dart';
+import 'ads.dart';
 import 'daily_growth.dart';
 import 'growth_progress.dart';
 import 'prayer_journal.dart';
@@ -29,7 +30,10 @@ class DiosContigo extends StatefulWidget {
  @override State<DiosContigo> createState()=>_DiosContigoState();
 }
 class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
- Widget game()=>GameHub(prefs:prefs!,fontSize:size);
+ bool gamePlaying = false;
+ Widget game()=>GameHub(prefs:prefs!,fontSize:size,onPlayingChanged:(value) {
+   if (mounted && gamePlaying != value) setState(() => gamePlaying = value);
+ });
  final moods=['Paz','Gratitud','Preocupación','Tristeza','Esperanza','Fortaleza'];
  final moodPrayers=['Señor, conserva tu paz en mi corazón. Amén.','Gracias, Señor, por las bendiciones de hoy. Amén.','Señor, ayúdame a confiar en ti ante mis preocupaciones. Amén.','Señor, acompáñame en mi tristeza y dame consuelo. Amén.','Señor, renueva mi esperanza cada día. Amén.','Señor, dame fuerzas para afrontar este día. Amén.'];
  int? mood;
@@ -79,6 +83,7 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  void initState() {
    super.initState();
    WidgetsBinding.instance.addObserver(this);
+   WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) AdsRuntime.start(); });
    reminderChannel.setMethodCallHandler((call) async {
      if (call.method == 'cardAvailable') await readNotificationCard();
    });
@@ -330,6 +335,8 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  final children=<Widget>[
  if(page==0)...[
    verseCard(moment),
+   if (prefs != null && dailyVerse != null && moment != PrayerMoment.afternoon)
+     RewardOffer(key:ValueKey('home-${moment.name}'),prefs:prefs!,source:'prayer-${moment.name}'),
    const SizedBox(height: 12),
    startReading('Cinco minutos con Dios', Icons.auto_stories_outlined,
      prefs != null && GrowthProgress.completed(prefs!, dailyDate) ? 'Volver a mi lectura' : 'Mi lectura de hoy',
@@ -380,6 +387,9 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
      date: prayerDate,
    ),
  ),
+ if(page==7 && prefs!=null && completedPrayers.contains(prayerCompletion) &&
+     localPrayerDay(prayerDate)==localPrayerDay(dailyDate) && activePrayer!=PrayerMoment.afternoon)
+   RewardOffer(key:ValueKey(prayerCompletion),prefs:prefs!,source:'prayer-${activePrayer.name}'),
  if(page==4)...[if(favorites.isEmpty)const Text('Aún no tienes favoritos.'),for(final f in favorites.toList())entry(f)],
  if(page==6 && prefs!=null)game(),
  if(page==9 && prefs!=null) DailyFiveMinutePlan(
@@ -414,6 +424,7 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
    ),
    Text('Tamaño de letra: ${size.round()}'),Slider(value:size,min:16,max:36,onChanged:changeSize),const Divider(),const ReminderSettings(),
    const Divider(),
+   const AdsPrivacyOptions(),
    SwitchListTile(title: const Text('Modo lectura fácil'),
      subtitle: const Text('Letra más grande, botones amplios e inicio simplificado.'),
      value: easyMode, onChanged: setEasyMode),
@@ -431,8 +442,11 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
    onPopInvokedWithResult: (didPop, _) {
      if (!didPop && page != 0) setState(() => page = page == 3 ? returnFromCard : 0);
    },
-   child: Theme(data:theme,child:page==1 && prefs!=null ? Scaffold(body:SafeArea(child:BibleReader(fontSize:size,favorites:favorites,onFavorite:toggleFavorite,onExit:()=>setState(()=>page=0),onFontSize:changeSize,prefs:prefs!))) : Scaffold(appBar:AppBar(leading: page >= 7 || (page == 3 && returnFromCard != 0) ? BackButton(onPressed: () => setState(() => page = page == 3 ? returnFromCard : 0)) : null,title:Text(page==0?'Dios Contigo':titles[page]),actions:[IconButton(tooltip:'Ajustes y recordatorios',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.notifications_none_rounded))]),body:SafeArea(child:CustomPaint(
+   child: Theme(data:theme,child:page==1 && prefs!=null ? Scaffold(body:SafeArea(child:Column(children:[const FixedBanner(),Expanded(child:BibleReader(fontSize:size,favorites:favorites,onFavorite:toggleFavorite,onExit:()=>setState(()=>page=0),onFontSize:changeSize,prefs:prefs!))]))) : Scaffold(appBar:AppBar(leading: page >= 7 || (page == 3 && returnFromCard != 0) ? BackButton(onPressed: () => setState(() => page = page == 3 ? returnFromCard : 0)) : null,title:Text(page==0?'Dios Contigo':titles[page]),actions:[IconButton(tooltip:'Ajustes y recordatorios',onPressed:()=>setState(()=>page=5),icon:const Icon(Icons.notifications_none_rounded))]),body:SafeArea(child:CustomPaint(
    painter: BiblePaper(dark: dark),
-   child: ListView(key:ValueKey((page,notificationSerial)),padding:const EdgeInsets.fromLTRB(22, 16, 16, 16),children:prefs==null?[const Center(child:CircularProgressIndicator())]:children),
+   child: Column(children:[
+     if (page==0 || page==2 || page==4 || (page==6 && !gamePlaying)) const FixedBanner(),
+     Expanded(child:ListView(key:ValueKey((page,notificationSerial)),padding:const EdgeInsets.fromLTRB(22, 16, 16, 16),children:prefs==null?[const Center(child:CircularProgressIndicator())]:children)),
+   ]),
  )),bottomNavigationBar:NavigationBar(labelBehavior: MediaQuery.textScalerOf(context).scale(12)>16?NavigationDestinationLabelBehavior.alwaysHide:NavigationDestinationLabelBehavior.alwaysShow,selectedIndex:(page==6||page==12)?3:page==4?4:(page==2||page==7||page==8)?2:0,onDestinationSelected:(i)=>setState(()=>page=[0,1,2,6,4][i]),destinations:const [NavigationDestination(icon:Icon(Icons.home),label:'Inicio'),NavigationDestination(icon:Icon(Icons.menu_book),label:'Biblia'),NavigationDestination(icon:Icon(Icons.wb_sunny),label:'Orar'),NavigationDestination(icon:Icon(Icons.emoji_events_outlined),label:'Juegos'),NavigationDestination(icon:Icon(Icons.favorite_border),label:'Favoritos')]))));}
 }

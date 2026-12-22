@@ -2,7 +2,12 @@
 
 Aplicación Android en español de Juan Mejía. Incluye Biblia Reina-Valera 1909, palabra del día, oraciones, frases, favoritos, racha, juegos y recordatorios locales.
 
-## Vista previa 0.9.0+19
+## Vista previa 0.9.1+20
+
+- Monetización preparada con un banner fijo reutilizado en Inicio, Biblia, Orar, menú y resultado de Juegos, y Favoritos. Se oculta durante las partidas, cuando falta red o no cabe. Solo se muestra un banner por pantalla.
+- Vídeo recompensado opcional al ver la palabra de mañana/noche o completar una ronda; máximo tres visualizaciones por día en el dispositivo. Cada recompensa concede una pista bíblica utilizable en una partida, sin bloquear contenido. Las pistas se guardan localmente.
+- La vista previa solo usa IDs de prueba. La compilación firmada con anuncios reales se habilita expresamente después de configurar consentimiento, público objetivo, política de privacidad y la ficha de tienda; en otro caso no solicita anuncios.
+
 
 - **Cinco minutos con Dios**: lectura, meditación y oración guiadas y renovadas cada día. Marca las tres partes para registrar tu sesión.
 - **Reto semanal**: metas opcionales de tres días de lectura y tres rondas de juegos. Se reinician cada lunes, sin clasificaciones ni penalizaciones.
@@ -19,7 +24,7 @@ La primera apertura normal del día muestra un dato bíblico de un ciclo de 1.00
 - Audio local por versículo o capítulo. Instala una voz española sin conexión en los ajustes de texto a voz de Android. La app avisa si Android no encuentra una voz apta.
 - Cinco juegos offline con rondas de 15, 25 o 40 preguntas, referencias, resultados, rachas y récords. Los retos de libros admiten distractores del mismo Testamento.
 - Recordatorios opcionales de mañana, tarde y noche. Edita sus horarios en Ajustes y usa el botón de prueba para revisar el permiso y el canal. Android puede retrasar la entrega por ahorro de batería. Tras forzar la detención, abre la aplicación para restaurar la programación.
-- Solo la vista previa de CI habilita un banner AdMob de muestra al terminar una ronda. Con la red apagada, las funciones principales siguen disponibles.
+- La vista previa de CI habilita anuncios AdMob de muestra en las ubicaciones descritas. Con la red apagada, las funciones principales siguen disponibles.
 
 - La música celestial suena suavemente en primer plano y se detiene durante la lectura en voz alta. En **Orar** puedes elegir lluvia, olas o silencio. Desactiva **Sonidos de la aplicación** en Ajustes para silenciar música, ambiente y efectos.
 - En **Juegos**, completa las metas de Inicial, Aprendiz, Explorador, Experto y Maestro. Puedes apagar los sonidos de acierto e intento.
@@ -34,9 +39,9 @@ La primera apertura normal del día muestra un dato bíblico de un ciclo de 1.00
 
 ## Instalar y probar
 
-En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.9.0-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
+En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.9.1-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
 
-La vista previa usa `com.jmappstudios.dios_contigo.preview.v090` y puede coexistir con las vistas previas 0.4, 0.5, 0.6, 0.7, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.8.5, 0.8.6 y 0.8.7. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
+La vista previa usa `com.jmappstudios.dios_contigo.preview.v091` y puede coexistir con las vistas previas 0.4, 0.5, 0.6, 0.7, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.8.5, 0.8.6, 0.8.7 y 0.9.0. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
 
 ## Compilar
 
@@ -51,7 +56,7 @@ flutter test
 flutter build apk --debug
 ```
 
-Agrega `--dart-define=ENABLE_TEST_ADS=true` a la compilación debug para probar el banner de muestra en Android. El script aplica el icono de Biblia abierta con cruz luminosa y la integración Kotlin al proyecto generado. Usa un checkout limpio distinto al cambiar entre compilaciones de vista previa y publicación.
+Agrega `--dart-define=ENABLE_TEST_ADS=true` a la compilación debug para probar únicamente anuncios de muestra en Android. El script aplica el icono de Biblia abierta con cruz luminosa y la integración Kotlin al proyecto generado. Usa un checkout limpio distinto al cambiar entre compilaciones de vista previa y publicación.
 
 Consulta [publicación y pruebas Android](docs/publicacion.md) y el [borrador de privacidad](docs/privacidad.md).
 

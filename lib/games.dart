@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'bible.dart';
 import 'device_media.dart';
 import 'growth_progress.dart';
-import 'test_ad.dart';
+import 'ads.dart';
 
 class PracticeQuestion {
   final String id, prompt, reference;
@@ -198,9 +198,10 @@ enum GameLevel {
 }
 
 class GameHub extends StatefulWidget {
-  const GameHub({super.key,required this.prefs,required this.fontSize});
+  const GameHub({super.key,required this.prefs,required this.fontSize,this.onPlayingChanged});
   final SharedPreferences prefs;
   final double fontSize;
+  final ValueChanged<bool>? onPlayingChanged;
   @override State<GameHub> createState()=>_GameHubState();
 }
 class _GameHubState extends State<GameHub> {
@@ -215,12 +216,31 @@ class _GameHubState extends State<GameHub> {
   late int unlocked = (widget.prefs.getInt('gameUnlocked') ?? 0).clamp(0, GameLevel.values.length - 1);
   GameLevel level = GameLevel.inicial;
   bool newLevel = false;
+  bool hintUsed = false, spendingHint = false;
+  String roundSource = '';
+  @override void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) widget.onPlayingChanged?.call(false); });
+  }
+  void leaveRound() {
+    setState(() => round = null);
+    widget.onPlayingChanged?.call(false);
+  }
+  Future<void> useHint() async {
+    if (hintUsed || spendingHint || selected != null) return;
+    setState(() => spendingHint = true);
+    var saved = false;
+    try { saved = await HintCredits.spend(widget.prefs, DateTime.now()); } catch (_) { }
+    if (!mounted) return;
+    setState(() { hintUsed = saved; spendingHint = false; });
+  }
 
   void nextQuestion() {
     final roundLength = round!.length;
     if (selected == null || index >= roundLength) return;
     setState(() {
       index++;
+      hintUsed = false;
       if (index == roundLength) {
         unawaited(GrowthProgress.recordGameRound(widget.prefs, DateTime.now()));
       }
@@ -232,11 +252,13 @@ class _GameHubState extends State<GameHub> {
         widget.prefs.setInt('gameUnlocked', unlocked);
       }
     });
+    if (index == roundLength) widget.onPlayingChanged?.call(false);
   }
   List<PracticeQuestion>? round;
   String? error;
   Future<void> start(int m) async {
-    setState((){mode=m;loading=true;error=null;round=null;newLevel=false;});
+    widget.onPlayingChanged?.call(true);
+    setState((){mode=m;loading=true;error=null;round=null;newLevel=false;hintUsed=false;spendingHint=false;roundSource='game-${DateTime.now().microsecondsSinceEpoch}';});
     try{
       final pool=await questionsFor(m,random,advanced:advanced || level.index >= GameLevel.experto.index, level: level);
       final used=(widget.prefs.getStringList('played$m')??[]).toSet();
@@ -244,10 +266,10 @@ class _GameHubState extends State<GameHub> {
       if(next.isEmpty)throw StateError('No hay preguntas');
       if(!mounted)return;
       setState((){round=next;index=score=streak=0;selected=null;loading=false;best=widget.prefs.getInt('best$m')??0;});
-    }catch(_){if(mounted)setState((){loading=false;error='No se pudieron cargar los desafíos. Intenta de nuevo.';});}
+    }catch(_){if(mounted){setState((){loading=false;error='No se pudieron cargar los desafíos. Intenta de nuevo.';});widget.onPlayingChanged?.call(false);}}
   }
   void answer(int i) {
-    if(selected!=null)return;
+    if(selected!=null || spendingHint)return;
     final q=round![index];
     if (answerSound) DeviceMedia.feedback(i == q.correct);
     setState((){selected=i;if(i==q.correct){score++;streak++;}else{streak=0;}});
@@ -270,6 +292,7 @@ class _GameHubState extends State<GameHub> {
           Text('Reto de la Palabra', style: Theme.of(context).textTheme.headlineMedium),
         ]),
       )),
+      Text('Pistas disponibles: ${HintCredits.balance(widget.prefs, DateTime.now())}'),
       const SizedBox(height:20),const Text('Elige la duración',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
       Wrap(spacing:8,children:[for(final n in [15,25,40]) ChoiceChip(label:Text('$n preguntas'),selected:count==n,onSelected:(_)=>setState(()=>count=n))]),
       const SizedBox(height: 12),
@@ -301,17 +324,20 @@ class _GameHubState extends State<GameHub> {
           : level.passed(score, questions.length) ? 'Meta de ${level.label} alcanzada'
           : 'Meta de ${level.label}: ${level.goal} % de aciertos',
         textAlign: TextAlign.center),
-      const TestAd(),
-      const SizedBox(height:20),FilledButton(onPressed:()=>start(mode),child:const Text('Nueva ronda')),TextButton(onPressed:()=>setState(()=>round=null),child:const Text('Otros desafíos')),
+      RewardOffer(key:ValueKey(roundSource),prefs:widget.prefs,source:roundSource,onChanged:()=>setState(() {})),
+      const SizedBox(height:20),FilledButton(onPressed:()=>start(mode),child:const Text('Nueva ronda')),TextButton(onPressed:leaveRound,child:const Text('Otros desafíos')),
     ]);
     final q=questions[index];
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Row(children:[IconButton(tooltip:'Volver a desafíos',onPressed:()=>setState(()=>round=null),icon:const Icon(Icons.arrow_back)),Expanded(child:Text(names[mode],style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700)))]),
+      Row(children:[IconButton(tooltip:'Volver a desafíos',onPressed:spendingHint?null:leaveRound,icon:const Icon(Icons.arrow_back)),Expanded(child:Text(names[mode],style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700)))]),
       Wrap(spacing:16,runSpacing:4,children:[Text('${level.label} · Pregunta ${index+1} / ${questions.length}'),Text('✓ $score   •   Racha $streak')]),
       const SizedBox(height:8),LinearProgressIndicator(value:(index+(selected==null?0:1))/questions.length,minHeight:8,borderRadius:BorderRadius.circular(8)),
       const SizedBox(height:22),Text(q.prompt,style:TextStyle(fontSize:widget.fontSize,height:1.45,fontWeight:FontWeight.w600)),
       const SizedBox(height:16),
-      for(int i=0;i<q.options.length;i++) Padding(padding:const EdgeInsets.only(bottom:10),child:OutlinedButton(style:OutlinedButton.styleFrom(padding:const EdgeInsets.all(16),minimumSize:const Size.fromHeight(56),backgroundColor:selected==null?null:i==q.correct?colors.primaryContainer:i==selected?colors.errorContainer:null,disabledForegroundColor:selected!=null&&i==q.correct?colors.onPrimaryContainer:selected==i?colors.onErrorContainer:colors.onSurface),onPressed:selected==null?()=>answer(i):null,child:Row(children:[Expanded(child:Text(q.options[i],style:const TextStyle(fontSize:18),textAlign:TextAlign.left)),if(selected!=null&&i==q.correct)const Icon(Icons.check_circle,color:Colors.green),if(selected==i&&i!=q.correct)const Icon(Icons.cancel,color:Colors.red)]))),
+      if (selected==null && !hintUsed && HintCredits.balance(widget.prefs, DateTime.now())>0)
+        TextButton.icon(onPressed:spendingHint?null:useHint,icon:const Icon(Icons.lightbulb_outline),label:Text('Usar 1 pista (${HintCredits.balance(widget.prefs, DateTime.now())} disponibles)')),
+      if (hintUsed) Text('Pista: ${q.reference}',style:Theme.of(context).textTheme.titleMedium),
+      for(int i=0;i<q.options.length;i++) Padding(padding:const EdgeInsets.only(bottom:10),child:OutlinedButton(style:OutlinedButton.styleFrom(padding:const EdgeInsets.all(16),minimumSize:const Size.fromHeight(56),backgroundColor:selected==null?null:i==q.correct?colors.primaryContainer:i==selected?colors.errorContainer:null,disabledForegroundColor:selected!=null&&i==q.correct?colors.onPrimaryContainer:selected==i?colors.onErrorContainer:colors.onSurface),onPressed:selected==null && !spendingHint?()=>answer(i):null,child:Row(children:[Expanded(child:Text(q.options[i],style:const TextStyle(fontSize:18),textAlign:TextAlign.left)),if(selected!=null&&i==q.correct)const Icon(Icons.check_circle,color:Colors.green),if(selected==i&&i!=q.correct)const Icon(Icons.cancel,color:Colors.red)]))),
       if(selected!=null)...[
         Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:colors.surfaceContainerHighest,borderRadius:BorderRadius.circular(16)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(selected==q.correct?'¡Excelente!':'Sigue aprendiendo',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:19)),Text('Respuesta: ${q.options[q.correct]}'),Text(q.reference)])),
         const SizedBox(height:12),FilledButton(onPressed:nextQuestion,child:Text(index+1==questions.length?'Ver resultados':'Continuar')),
