@@ -2,9 +2,9 @@
 
 Aplicación Android en español de Juan Mejía. Incluye Biblia Reina-Valera 1909, palabra del día, oraciones, frases, favoritos, racha, juegos y recordatorios locales.
 
-## Vista previa 0.8.6+17
+## Vista previa 0.8.7+18
 
-La tarjeta **Palabra del día** tiene su propio ciclo de 1.000 versículos sin conexión. El icono de Android muestra una Biblia negra con una cruz dorada.
+La tarjeta **Palabra del día** tiene su propio ciclo de 1.000 versículos sin conexión. El nuevo icono de Android muestra una Biblia abierta con una cruz dorada luminosa sobre fondo verde oscuro.
 
 La primera apertura normal del día muestra un dato bíblico de un ciclo de 1.000 días sin repeticiones y permite abrir directamente la Reina-Valera 1909 sin conexión o continuar al inicio. Los avisos abren directamente su oración. En **Orar** puedes iniciar una sesión según el horario. Cada sesión permite compartir la meditación y la oración por separado como imágenes. También se puede compartir una oración breve desde Inicio.
 
@@ -27,9 +27,9 @@ La primera apertura normal del día muestra un dato bíblico de un ciclo de 1.00
 
 ## Instalar y probar
 
-En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.8.6-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
+En **Actions → Android APK**, abre una ejecución exitosa de la rama del PR y descarga `Dios-Contigo-0.8.7-Pruebas-APK`. Descomprime el ZIP e instala `app-debug.apk`. Activa el permiso de Android para instalar desde la aplicación que abra el archivo si el sistema lo solicita.
 
-La vista previa usa `com.jmappstudios.dios_contigo.preview.v086` y puede coexistir con las vistas previas 0.4, 0.5, 0.6, 0.7, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4 y 0.8.5. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
+La vista previa usa `com.jmappstudios.dios_contigo.preview.v087` y puede coexistir con las vistas previas 0.4, 0.5, 0.6, 0.7, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.8.5 y 0.8.6. El aislamiento de Android impide leer los datos de otro identificador. Para actualizar una instalación con el mismo identificador, conserva la misma clave de depuración. Los runners nuevos pueden usar firmas diferentes y Android rechazará esa actualización. Conserva la APK original para pruebas. Desinstalar la vista previa borra sus datos locales. Para un ciclo de pruebas que conserve datos, compila siempre desde una estación con la misma clave de depuración.
 
 ## Compilar
 
@@ -44,7 +44,7 @@ flutter test
 flutter build apk --debug
 ```
 
-Agrega `--dart-define=ENABLE_TEST_ADS=true` a la compilación debug para probar el banner de muestra en Android. El script aplica el icono de Biblia negra y la integración Kotlin al proyecto generado. Usa un checkout limpio distinto al cambiar entre compilaciones de vista previa y publicación.
+Agrega `--dart-define=ENABLE_TEST_ADS=true` a la compilación debug para probar el banner de muestra en Android. El script aplica el icono de Biblia abierta con cruz luminosa y la integración Kotlin al proyecto generado. Usa un checkout limpio distinto al cambiar entre compilaciones de vista previa y publicación.
 
 Consulta [publicación y pruebas Android](docs/publicacion.md) y el [borrador de privacidad](docs/privacidad.md).
 
