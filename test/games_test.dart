@@ -44,4 +44,17 @@ void main(){
       }
     }
   });
+  test('Levels preserve the correct answer when reducing choices', () async {
+    final pool = await questionsFor(0, Random(92));
+    for (final level in GameLevel.values) {
+      final prepared = level.prepare(pool, Random(2));
+      for (var i = 0; i < pool.length; i++) {
+        expect(prepared[i].options, hasLength(level.choices));
+        expect(prepared[i].options[prepared[i].correct], pool[i].options[pool[i].correct]);
+      }
+    }
+    expect(GameLevel.inicial.passed(9, 15), isTrue);
+    expect(GameLevel.maestro.passed(13, 15), isFalse);
+    expect(GameLevel.maestro.passed(14, 15), isTrue);
+  });
 }
