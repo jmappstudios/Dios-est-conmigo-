@@ -161,17 +161,22 @@ def wait_for_game_result(timeout=120):
         except (ET.ParseError, subprocess.CalledProcessError):
             time.sleep(1)
             continue
-        if ui_node(tree, "Test Ad", exact=True) is not None:
-            observed = True
-            close = ui_node(tree, "Close", exact=True)
-            if close is not None and close.get("enabled") == "true":
-                tap_node(close)
-            time.sleep(2)
-            continue
-        if ui_node(tree, "¡Camino completado!") is not None:
+        # Both banners and interstitials contain "Test Ad". A banner
+        # must not block the visible results or count as an interstitial.
+        result = ui_node(tree, "¡Camino completado!")
+        if result is not None:
             if observed:
                 print("Observed and dismissed the automatic test interstitial after completing the game.")
             return observed
+        if ui_node(tree, "Test Ad", exact=True) is not None:
+            close = ui_node(tree, "Close", exact=True)
+            if (close is not None and close.get("class") == "android.widget.Button"
+                    and close.get("package") == PACKAGE
+                    and close.get("enabled") == "true"):
+                observed = True
+                tap_node(close)
+            time.sleep(2)
+            continue
         time.sleep(1)
     raise AssertionError("Game results did not appear after completion and any test ad dismissal")
 
