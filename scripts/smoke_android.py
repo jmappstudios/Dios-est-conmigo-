@@ -8,7 +8,7 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v110"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v111"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
@@ -119,6 +119,38 @@ def check_notification(greeting, entries):
     raise AssertionError("Android did not post the test notification within 20 seconds")
 
 
+def finish_quiz(length):
+    for index in range(length):
+        for _ in range(3):
+            adb("shell", "input", "swipe", "240", "300", "240", "820", "250")
+        wait_for(f"Pregunta {index+1} / {length}", timeout=30)
+        tap("Opción 1", scroll=True)
+        tap("Ver resultados" if index==length-1 else "Continuar", scroll=True, exact=True)
+
+
+def verify_online_game_ad():
+    # The preview uses Google's test interstitial unit, never a live ad unit.
+    adb("shell", "svc", "wifi", "enable")
+    adb("shell", "svc", "data", "enable")
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("logcat", "-c")
+    launch()
+    tap("Pestaña 4 de 5")
+    wait_for("Aventura de fe")
+    tap("Verdadero o falso", scroll=True)
+    wait_for("Pregunta 1 / 10", timeout=90)
+    finish_quiz(10)
+    deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        log=adb("logcat","-d","-s","flutter:I")
+        if "Dios Contigo game interstitial displayed" in log:
+            print("Observed automatic test interstitial after completing an online game.")
+            return
+        time.sleep(1)
+    wait_for("Siguiente desafío",timeout=30)
+    print("No test interstitial inventory was observed; result and next challenge remained available.")
+
+
 def main():
     with zipfile.ZipFile(sys.argv[1]) as apk:
         catalogue = json.loads(apk.read("assets/flutter_assets/assets/prayers.json"))
@@ -153,7 +185,14 @@ def main():
         tap("Continuar partida guardada", scroll=True)
         wait_for("Pregunta 1 / 10")
         print("Opened an offline daily game and resumed the saved round.")
+        finish_quiz(10)
+        wait_for("¡Camino completado!")
+        tap("Siguiente desafío", scroll=True)
+        wait_for("Desafío extra 1")
+        wait_for("Pregunta 1 / 25")
+        print("Completed an offline date-based challenge; the next round was a new extra challenge.")
         verify_notification(catalogue)
+        verify_online_game_ad()
     except Exception:
         print(adb("logcat", "-d", "-t", "250", "AndroidRuntime:E", "flutter:V", "ActivityTaskManager:W", "*:S"), flush=True)
         print(adb("shell", "cat", "/sdcard/dios-smoke.xml"), flush=True)

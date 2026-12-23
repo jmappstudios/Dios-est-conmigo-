@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'ads.dart';
 import 'game_achievements.dart';
 import 'game_content.dart';
+import 'game_schedule.dart';
 import 'growth_progress.dart';
 
 enum PuzzleKind {
@@ -89,10 +90,12 @@ class WordPuzzle {
   final List<String> grid;
   final List<WordPlacement> placements;
   const WordPuzzle(this.size,this.grid,this.placements);
-  static WordPuzzle search(int seed, int difficulty) {
+  static WordPuzzle search(int seed, int difficulty,{int? ordinal}) {
     final random = Random(seed);
     final size = [8, 10, 12][difficulty];
-    final available = clues.where((c) => c.letters.length <= size).toList()..shuffle(random);
+    final eligible = clues.where((c) => c.letters.length <= size).toList();
+    final available = ordinal==null?eligible:ChallengeCombinations.select(eligible,5+difficulty,ordinal,salt:1979+difficulty);
+    available.shuffle(random);
     final grid = List.filled(size * size, '');
     final placements = <WordPlacement>[];
     final rows = List.generate(size, (i) => i)..shuffle(random);
@@ -142,6 +145,27 @@ class WordPuzzle {
     return WordPuzzle(size,grid,placements);
   }
 
+  static final _crosswordCache=<int,List<WordPuzzle>>{};
+  static final _crosswordSets=<int,Set<String>>{};
+  static final _crosswordSeed=<int,int>{};
+  static WordPuzzle calendarCrossword(int ordinal,int difficulty){
+    final cache=_crosswordCache.putIfAbsent(difficulty,()=>[]);
+    final signatures=_crosswordSets.putIfAbsent(difficulty,()=> <String>{});
+    var seed=_crosswordSeed[difficulty]??(130107+difficulty*100000);
+    while(cache.length<=ordinal){
+      final board=crossword(seed++,difficulty);
+      final signature=(board.placements.map((p)=>p.clue.letters).toList()..sort()).join('|');
+      if(signatures.add(signature))cache.add(board);
+    }
+    _crosswordSeed[difficulty]=seed;
+    return cache[ordinal];
+  }
+
+  static List<BibleClue> calendarDeck(PuzzleKind kind,int difficulty,int ordinal) {
+    final length=kind==PuzzleKind.memory?4+2*difficulty:10;
+    return ChallengeCombinations.select(clues,length,ordinal,salt:kind.index*503+difficulty*701);
+  }
+
   static WordPuzzle crossword(int seed,int difficulty) {
     const size=13;
     final random=Random(seed);
@@ -185,7 +209,10 @@ class GamePuzzle extends StatefulWidget {
 }
 
 class _GamePuzzleState extends State<GamePuzzle> {
-  String get key => 'puzzle-v1-${widget.kind.name}-${widget.difficulty}';
+  String get key => 'puzzle-v2-${widget.kind.name}-${widget.difficulty}';
+  late CalendarChallenge challenge;
+  bool interstitialShown=false;
+  String get group=>'puzzle-${widget.kind.name}';
   late int seed;
   List<int> solved=[], chosen=[];
   int step=0, score=0, revealed=0;
@@ -201,18 +228,22 @@ class _GamePuzzleState extends State<GamePuzzle> {
   bool get puzzleBoard=>widget.kind==PuzzleKind.wordSearch || widget.kind==PuzzleKind.crossword;
   int get total=>puzzleBoard?board!.placements.length:widget.kind==PuzzleKind.memory?deck.length:widget.kind==PuzzleKind.verseOrder?5:deck.length;
   bool get complete=>puzzleBoard || widget.kind==PuzzleKind.memory ? solved.length>=total:step>=total;
-  String get source=>'puzzle-${widget.kind.name}-$seed';
+  String get source=>challenge.id;
 
   @override void initState(){
     super.initState(); if(widget.kind==PuzzleKind.verseOrder)catalogue=GameCatalogue.load(); _restore();
+    if(complete)WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(_finish(showAd:false));});
+    unawaited(GameBreakAds.prepare(widget.prefs));
   }
   void _restore(){
-    seed=DateTime.now().microsecondsSinceEpoch;
+    challenge=CalendarChallenge.current(widget.prefs,group,DateTime.now());
+    seed=challenge.ordinal*1009+widget.kind.index*37+difficulty*73;
     final raw=widget.prefs.getString(key);
     if(raw!=null){
       try{
         final j=jsonDecode(raw) as Map<String,dynamic>;
-        seed=j['seed'] as int;solved=List<int>.from(j['solved'] as List);
+        if(j['challenge']!=challenge.id)throw StateError('Nuevo desafío');
+        solved=List<int>.from(j['solved'] as List);
         chosen=List<int>.from(j['chosen'] as List);
         step=j['step'] as int;score=j['score'] as int;revealed=j['revealed'] as int;
         checked=j['checked'] as bool;first=j['first'] as int?;active=j['active'] as int?;
@@ -221,37 +252,53 @@ class _GamePuzzleState extends State<GamePuzzle> {
     _prepare();
   }
   void _prepare(){
-    final shuffled=clues.toList()..shuffle(Random(seed));
-    deck=shuffled.take(widget.kind==PuzzleKind.memory?4+2*difficulty:10).toList();
+    deck=WordPuzzle.calendarDeck(widget.kind,difficulty,challenge.ordinal)..shuffle(Random(seed));
     cards=List.generate(deck.length*2,(i)=>i)..shuffle(Random(seed+1));
-    if(widget.kind==PuzzleKind.wordSearch){board=WordPuzzle.search(seed,difficulty);}
-    if(widget.kind==PuzzleKind.crossword){board=WordPuzzle.crossword(seed,difficulty);}
+    if(widget.kind==PuzzleKind.wordSearch){board=WordPuzzle.search(seed,difficulty,ordinal:challenge.ordinal);}
+    if(widget.kind==PuzzleKind.crossword){board=WordPuzzle.calendarCrossword(challenge.ordinal,difficulty);}
   }
   void _save(){
-    unawaited(widget.prefs.setString(key,jsonEncode({'seed':seed,'solved':solved,'chosen':chosen,
+    unawaited(widget.prefs.setString(key,jsonEncode({'seed':seed,'challenge':challenge.id,'solved':solved,'chosen':chosen,
       'step':step,'score':score,'revealed':revealed,'checked':checked,'first':first,'active':active})));
   }
   Future<void> _change(VoidCallback change) async{
     if(busy || complete)return;
     setState((){change();});
     _save();
-    if(complete){
-      setState(()=>busy=true);
-      await GrowthProgress.recordGameRound(widget.prefs,DateTime.now());
-      await GameAchievements.award(widget.prefs,source,50+score*10);
+    if(complete)await _finish();
+  }
+  Future<void> _finish({bool showAd=true}) async{
+    if(busy)return;
+    setState(()=>busy=true);
+    final finished=challenge;
+    try{
+      if(await finished.finish(widget.prefs)){
+        await GrowthProgress.recordGameRound(widget.prefs,DateTime.now());
+        await GameAchievements.award(widget.prefs,source,50+score*10);
+      }
+      if(showAd&&mounted){
+        await WidgetsBinding.instance.endOfFrame;
+        if(mounted)interstitialShown=await GameBreakAds.showAfterRound(widget.prefs,context,
+          ()=>mounted&&complete&&challenge.id==finished.id);
+      }
+    }finally{
       if(mounted)setState(()=>busy=false);
     }
   }
   void _new(){
+    final next=CalendarChallenge.current(widget.prefs,group,DateTime.now());
+    if(next.id==challenge.id){setState(()=>message='No se pudo guardar el avance. Inténtalo otra vez.');return;}
     setState((){
-      seed=DateTime.now().microsecondsSinceEpoch;solved=[];chosen=[];
-      step=score=revealed=0;first=active=null;checked=false;message='';input.clear();_prepare();
-    });_save();
+      challenge=next;seed=challenge.ordinal*1009+widget.kind.index*37+difficulty*73;
+      solved=[];chosen=[];step=score=revealed=0;first=active=null;checked=false;
+      message='';interstitialShown=false;input.clear();_prepare();
+    });_save();unawaited(GameBreakAds.prepare(widget.prefs));
   }
   @override void dispose(){input.dispose();super.dispose();}
   Widget _header(String subtitle)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Row(children:[IconButton(tooltip:'Volver a desafíos',onPressed:busy?null:widget.onExit,icon:const Icon(Icons.arrow_back)),
       Expanded(child:Text(widget.kind.label,style:Theme.of(context).textTheme.headlineSmall))]),
+    Text(challenge.label,style:Theme.of(context).textTheme.labelLarge),
     Text(subtitle),const SizedBox(height:8),
     LinearProgressIndicator(value:((puzzleBoard||widget.kind==PuzzleKind.memory?solved.length:step)/total).clamp(0.0,1.0).toDouble()),
     const SizedBox(height:16),
@@ -261,8 +308,8 @@ class _GamePuzzleState extends State<GamePuzzle> {
     Text('¡Desafío completado!',textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineMedium),
     Text('Puntuación: $score de $total',textAlign:TextAlign.center),
     if(busy)const Center(child:CircularProgressIndicator()) else ...[
-      RewardOffer(key:ValueKey(source),prefs:widget.prefs,source:source,onChanged:()=>setState((){})),
-      FilledButton(onPressed:_new,child:const Text('Nueva partida')),
+      if(!interstitialShown)RewardOffer(key:ValueKey(source),prefs:widget.prefs,source:source,showUnavailable:true,onChanged:()=>setState((){})),
+      FilledButton(onPressed:_new,child:const Text('Siguiente desafío')), if(message.isNotEmpty)Text(message),
       TextButton(onPressed:widget.onExit,child:const Text('Otros desafíos')),
     ],
   ]);
@@ -333,8 +380,9 @@ class _GamePuzzleState extends State<GamePuzzle> {
     if(chosen.length==2)FilledButton(onPressed:()=>_change((){chosen=[];}),child:const Text('Voltear cartas')),
   ]);
   Widget _verse(GameCatalogue data){
-    final verses=data.shortVerses;
-    final row=verses[(seed%verses.length+step*101)%verses.length];
+    final verses=data.verseChallenge(challenge.ordinal);
+    if(verses.isEmpty)return Column(children:[_header('Has completado todos los desafíos extra disponibles. El próximo día tendrás otro reto.'),TextButton(onPressed:widget.onExit,child:const Text('Otros desafíos'))]);
+    final row=verses[step];
     final words=row.text.split(RegExp(r'\s+'));
     final order=List.generate(words.length,(i)=>i)..shuffle(Random(seed+step));
     final answer=chosen.map((i)=>words[i]).join(' ');

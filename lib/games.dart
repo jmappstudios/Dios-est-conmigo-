@@ -10,6 +10,7 @@ import 'ads.dart';
 import 'game_content.dart';
 import 'game_puzzles.dart';
 import 'game_achievements.dart';
+import 'game_schedule.dart';
 import 'dart:convert';
 export 'game_content.dart' show PracticeQuestion;
 
@@ -153,13 +154,13 @@ class GameHub extends StatefulWidget {
 }
 
 class _GameHubState extends State<GameHub> {
-  final random=Random();
   final names=['Trivia bíblica','Verdadero o falso','Completa el versículo','Encuentra el libro','Orden de los libros'];
   final icons=[Icons.lightbulb_outline,Icons.fact_check_outlined,Icons.draw_outlined,Icons.auto_stories_outlined,Icons.sort];
   final subtitles=['Personajes, historias y pasajes','Pon a prueba tus conocimientos','Encuentra la palabra que falta','Reconoce pasajes de los 66 libros','Identifica el orden de los libros'];
   int count=25, mode=0,index=0,score=0,streak=0,adventure=1,difficulty=0;
   int? selected;
-  bool loading=false,advanced=false,finishing=false,newLevel=false,hintUsed=false,spendingHint=false;
+  bool loading=false,advanced=false,finishing=false,newLevel=false,hintUsed=false,spendingHint=false,interstitialShown=false;
+  CalendarChallenge? challenge;
   late bool answerSound=widget.prefs.getBool('answerSound')??true;
   late int unlocked=(widget.prefs.getInt('gameUnlocked')??0).clamp(0,GameLevel.values.length-1);
   GameLevel level=GameLevel.inicial;
@@ -171,22 +172,26 @@ class _GameHubState extends State<GameHub> {
   SharedPreferences get prefs=>widget.prefs;
   bool get special=>mode>=5;
   int get goal=>mode==6?(70+((adventure-1)~/20)*5):level.goal;
-  int get today=>GameCatalogue.day(DateTime.now());
-  String get dailySource=>'daily-$today';
+  bool get dailyDone=>!CalendarChallenge.current(prefs,'quiz-5',DateTime.now()).daily;
   String get title=>mode==5?'Reto diario':mode==6?'Aventura · Nivel $adventure':names[mode];
-  String _key(int m,int a)=>'quiz-v2-$m-${m==5?today:m==6?a:0}';
+  String _group(int m,int a)=>m==6?'adventure-$a':'quiz-$m';
+  String _key(int m,int a)=>'quiz-v3-$m-${m==6?a:0}';
+  bool get journeyFinished=>prefs.getBool('bibleAdventureFinished')??false;
+  void _preload(){if(mounted)unawaited(GameBreakAds.prepare(prefs));}
 
   @override void initState(){
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted)widget.onPlayingChanged?.call(false);});
+    AdsRuntime.allowed.addListener(_preload);
+    WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted){widget.onPlayingChanged?.call(false);_preload();}});
   }
+  @override void dispose(){AdsRuntime.allowed.removeListener(_preload);super.dispose();}
   void leaveRound(){
     setState((){round=null;puzzle=null;error=null;});
     widget.onPlayingChanged?.call(false);
   }
   void _openPuzzle(PuzzleKind kind){
     setState(()=>puzzle=kind);
-    widget.onPlayingChanged?.call(true);
+    widget.onPlayingChanged?.call(true);_preload();
   }
   bool get passed=>round!=null && score*100>=round!.length*goal;
 
@@ -195,7 +200,7 @@ class _GameHubState extends State<GameHub> {
     unawaited(prefs.setString(saveKey,jsonEncode({
       'questions':round!.map((q)=>q.toJson()).toList(),'mode':mode,'index':index,'score':score,
       'streak':streak,'selected':selected,'hint':hintUsed,'source':roundSource,
-      'level':level.index,'adventure':adventure,'newLevel':newLevel,
+      'level':level.index,'adventure':adventure,'newLevel':newLevel,'challenge':challenge?.id,
     })));
     unawaited(prefs.setString('lastBibleQuiz',saveKey));
   }
@@ -208,56 +213,74 @@ class _GameHubState extends State<GameHub> {
       final at=j['index'] as int;
       if(list.isEmpty||at<0||at>=list.length)return false;
       final m=j['mode'] as int;
-      if(m==5&&key!=_key(5,0))return false;
+      final a=j['adventure'] as int;
+      if(m==6&&(a!=GameAchievements.level(prefs)||journeyFinished))return false;
+      final current=CalendarChallenge.current(prefs,_group(m,a),DateTime.now());
+      if(j['challenge']!=current.id)return false;
       setState((){
         round=list;mode=m;index=at;score=j['score'] as int;streak=j['streak'] as int;selected=j['selected'] as int?;
         hintUsed=j['hint'] as bool;roundSource=j['source'] as String;saveKey=key;
         level=GameLevel.values[j['level'] as int];adventure=j['adventure'] as int;
-        newLevel=false;error=null;loading=false;spendingHint=false;
+        challenge=current;newLevel=false;error=null;loading=false;spendingHint=false;interstitialShown=false;
       });
-      widget.onPlayingChanged?.call(true);
+      widget.onPlayingChanged?.call(true);_preload();
       return true;
     }catch(_){return false;}
   }
   bool _hasPaused(String? key){
-    if(key==null||!key.startsWith('quiz-v2-')||(key.startsWith('quiz-v2-5-')&&key!=_key(5,0)))return false;
+    if(key==null||!key.startsWith('quiz-v3-'))return false;
     try{
       final raw=prefs.getString(key);if(raw==null)return false;
       final j=jsonDecode(raw) as Map<String,dynamic>;
-      return (j['index'] as int)<(j['questions'] as List).length;
+      final m=j['mode'] as int,a=j['adventure'] as int;
+      if(m==6&&(a!=GameAchievements.level(prefs)||journeyFinished))return false;
+      return j['challenge']==CalendarChallenge.current(prefs,_group(m,a),DateTime.now()).id && (j['index'] as int)<(j['questions'] as List).length;
     }catch(_){return false;}
   }
   Future<void> start(int m,{bool fresh=false}) async{
-    final target=selectedAdventure;
+    if(m==6&&journeyFinished)m=5;
+    final target=GameAchievements.level(prefs);
     final roundDate=DateTime.now();
-    final key=m==5?'quiz-v2-5-${GameCatalogue.day(roundDate)}':_key(m,target);
+    final key=_key(m,target);
     if(!fresh&&_restore(key))return;
-    widget.onPlayingChanged?.call(true);
-    setState((){
-      mode=m;loading=true;error=null;round=null;newLevel=false;hintUsed=false;spendingHint=false;
-      adventure=target;saveKey=key;
-      roundSource=m==5?'daily-${GameCatalogue.day(roundDate)}':m==6?'adventure-$target':'game-${DateTime.now().microsecondsSinceEpoch}';
-    });
+    var plan=CalendarChallenge.current(prefs,_group(m,target),roundDate);
+    // Recover a result saved just before Android stopped the process.
     try{
-      List<PracticeQuestion> next;
-      if(m==5){
-        next=(await GameCatalogue.load()).daily(roundDate);
-      }else if(m==6){
-        next=(await GameCatalogue.load()).adventure(target);
-      }else{
-        final pool=await questionsFor(m,random,advanced:advanced||level.index>=GameLevel.experto.index,level:level);
-        final used=(prefs.getStringList('played$m')??[]).toSet();
-        // Finish all unseen material before recycling previously answered questions.
-        final unseen=pool.where((q)=>!used.contains(q.id)).toList();
-        if(unseen.isEmpty){
-          await prefs.setStringList('played$m',[]);
-          next=level.prepare(selectRound(pool,{},count,random),random);
-        }else{
-          next=level.prepare(selectRound(unseen,{},count,random),random);
+      final raw=prefs.getString(key);
+      if(raw!=null){
+        final saved=jsonDecode(raw) as Map<String,dynamic>;
+        if(saved['challenge']==plan.id&&(saved['index'] as int)>=(saved['questions'] as List).length){
+          await plan.finish(prefs);
+          plan=CalendarChallenge.current(prefs,_group(m,target),roundDate);
         }
       }
-      if(next.isEmpty)throw StateError('No hay preguntas');
+    }catch(_){/* Invalid saved state: start today's challenge. */}
+    if(!mounted)return;
+    widget.onPlayingChanged?.call(true);_preload();
+    setState((){
+      mode=m;loading=true;error=null;round=null;newLevel=false;hintUsed=false;spendingHint=false;interstitialShown=false;
+      adventure=target;saveKey=key;challenge=plan;roundSource=plan.id;
+    });
+    try{
+      final data=await GameCatalogue.load();
+      List<PracticeQuestion> next;
+      if(m==6){
+        next=data.adventure(target,diversification:plan.ordinal+plan.day*1000);
+      }else{
+        next=data.quizChallenge(m,plan.ordinal,count,advanced:advanced||level.index>=GameLevel.experto.index);
+        // Preserve hand-authored character/history trivia without recycling it
+        // across daily rounds. All remaining questions are actual RVR passages.
+        if(m==0&&plan.daily&&plan.ordinal<facts.length&&next.isNotEmpty){
+          final f=facts[plan.ordinal];
+          next[0]=shuffled('fact${plan.ordinal}',f.$1,f.$2,[f.$3,f.$4,f.$5],f.$6,Random(plan.ordinal));
+        }
+        if(m<5)next=level.prepare(next,Random(plan.ordinal+2026));
+      }
       if(!mounted)return;
+      if(next.isEmpty){
+        setState((){loading=false;error='Has terminado los desafíos extra de este juego. Mañana tendrás un reto diario nuevo.';});
+        widget.onPlayingChanged?.call(false);return;
+      }
       setState((){
         round=next;index=score=streak=0;selected=null;loading=false;
       });
@@ -296,6 +319,7 @@ class _GameHubState extends State<GameHub> {
     _save();
     if(index!=length)return;
     try{
+      if(challenge==null||!await challenge!.finish(prefs))return;
       await GrowthProgress.recordGameRound(prefs,DateTime.now());
       if(!special && passed && level.index==unlocked && unlocked<GameLevel.values.length-1){
         unlocked++;newLevel=true;await prefs.setInt('gameUnlocked',unlocked);
@@ -304,10 +328,17 @@ class _GameHubState extends State<GameHub> {
         final before=GameAchievements.level(prefs);
         await GameAchievements.unlock(prefs,adventure);
         selectedAdventure=GameAchievements.level(prefs);
+        if(adventure==100)await prefs.setBool('bibleAdventureFinished',true);
         newLevel=selectedAdventure>before;
       }
       if(mode!=6||passed){await GameAchievements.award(prefs,roundSource,50+score*10);}
       _save();
+      if(mounted){
+        final resultSource=roundSource;
+        await WidgetsBinding.instance.endOfFrame;
+        if(mounted)interstitialShown=await GameBreakAds.showAfterRound(prefs,context,
+          ()=>mounted&&round!=null&&index==round!.length&&roundSource==resultSource);
+      }
     }finally{
       if(mounted){setState(()=>finishing=false);widget.onPlayingChanged?.call(false);}
     }
@@ -323,14 +354,18 @@ class _GameHubState extends State<GameHub> {
         const SizedBox(height:4),Text(description,style:const TextStyle(fontSize:13,height:1.3)),
       ]))));
   }
+  String _challengeStatus(String group){
+    final current=CalendarChallenge.current(prefs,group,DateTime.now());
+    return current.daily?'Reto nuevo de hoy':'Otro desafío disponible';
+  }
   Widget _hub(){
     final colors=Theme.of(context).colorScheme;
     final last=prefs.getString('lastBibleQuiz');
     final palette=[const Color(0xffe0e9d9),const Color(0xffeee1cc),const Color(0xffe7dff0),const Color(0xffdde8f0),const Color(0xfff3e2d6)];
     final ink=[const Color(0xff42683d),const Color(0xff896234),const Color(0xff735490),const Color(0xff486e89),const Color(0xff97654b)];
     final cards=<Widget>[
-      for(var i=0;i<names.length;i++)tile(names[i],subtitles[i],icons[i],palette[i],ink[i],()=>start(i)),
-      for(final kind in PuzzleKind.values)tile(kind.label,kind.description,kind.icon,palette[kind.index],ink[kind.index],()=>_openPuzzle(kind)),
+      for(var i=0;i<names.length;i++)tile(names[i],'${subtitles[i]}\n${_challengeStatus("quiz-$i")}',icons[i],palette[i],ink[i],()=>start(i)),
+      for(final kind in PuzzleKind.values)tile(kind.label,'${kind.description}\n${_challengeStatus("puzzle-${kind.name}")}',kind.icon,palette[kind.index],ink[kind.index],()=>_openPuzzle(kind)),
     ];
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:const Color(0xff26332b),borderRadius:BorderRadius.circular(24)),
@@ -348,16 +383,14 @@ class _GameHubState extends State<GameHub> {
         ])),
       const SizedBox(height:12),
       Card(child:ListTile(leading:CircleAvatar(backgroundColor:colors.primaryContainer,child:const Icon(Icons.calendar_today_outlined)),
-        title:const Text('Reto diario',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(GameAchievements.finished(prefs,dailySource)?'¡Completado hoy! Puedes practicar otra vez.':'10 preguntas · un reto diferente cada día'),
+        title:const Text('Reto diario',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(dailyDone?'¡Completado hoy! Tienes otro desafío disponible.':'10 preguntas · un reto diferente cada día'),
         trailing:const Icon(Icons.play_circle_outline),onTap:()=>start(5))),
       Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[Icon(Icons.map_outlined,color:colors.primary),const SizedBox(width:8),const Expanded(child:Text('Viaje por la Biblia',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)))]),
         Text('Génesis → Apocalipsis · 100 niveles'),
         const SizedBox(height:6),
-        DropdownButton<int>(isExpanded:true,value:selectedAdventure,items:[
-          for(var n=1;n<=GameAchievements.level(prefs);n++)DropdownMenuItem(value:n,child:Text('Nivel $n · ${bibleBookNames[(n-1)*66~/100]}')),
-        ],onChanged:(n){if(n!=null)setState(()=>selectedAdventure=n);}),
-        FilledButton.icon(onPressed:()=>start(6),icon:const Icon(Icons.play_arrow),label:const Text('Comenzar aventura')),
+        Text(journeyFinished?'¡Aventura completada!':'Nivel ${GameAchievements.level(prefs)} · ${bibleBookNames[(GameAchievements.level(prefs)-1)*66~/100]}'),
+        FilledButton.icon(onPressed:()=>start(6),icon:const Icon(Icons.play_arrow),label:Text(journeyFinished?'Siguiente reto diario':'Comenzar aventura')),
       ]))),
       if(_hasPaused(last))OutlinedButton.icon(onPressed:()=>_restore(last!),icon:const Icon(Icons.restore),label:const Text('Continuar partida guardada')),
       const SizedBox(height:12),
@@ -365,7 +398,7 @@ class _GameHubState extends State<GameHub> {
       Text('Dificultad de rompecabezas',style:Theme.of(context).textTheme.titleMedium),
       Wrap(spacing:8,children:[for(var i=0;i<3;i++)ChoiceChip(label:Text(['Fácil','Media','Difícil'][i]),selected:difficulty==i,onSelected:(_)=>setState(()=>difficulty=i))]),
       ExpansionTile(title:const Text('Ajustar rondas y sonido'),children:[
-        const Text('Duración de las preguntas'),
+        const Text('Duración de desafíos extra (el reto de hoy tiene 10 preguntas)'),
         Wrap(spacing:8,children:[for(final n in [15,25,40])ChoiceChip(label:Text('$n preguntas'),selected:count==n,onSelected:(_)=>setState(()=>count=n))]),
         const SizedBox(height:8),
         Wrap(spacing:8,children:[for(final option in GameLevel.values)ChoiceChip(
@@ -398,13 +431,12 @@ class _GameHubState extends State<GameHub> {
       Text('¡Camino completado!',textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineMedium),
       Text('$score de ${questions.length} aciertos',textAlign:TextAlign.center,style:const TextStyle(fontSize:26)),
       Text(mode==6?(passed?(adventure==100?'¡Has llegado a Apocalipsis!':newLevel?'Siguiente nivel desbloqueado':'Nivel superado'):'Meta: $goal % de aciertos. ¡Inténtalo de nuevo!'):
-        mode==5?'El próximo día encontrarás otro reto.':newLevel?'Nivel ${GameLevel.values[unlocked].label} desbloqueado':passed?'Meta de ${level.label} alcanzada':'Meta de ${level.label}: ${level.goal} % de aciertos',textAlign:TextAlign.center),
+        mode==5?'Desbloqueaste otro reto para hoy. Mañana tendrás un desafío diario nuevo.':newLevel?'Nivel ${GameLevel.values[unlocked].label} desbloqueado':passed?'Meta de ${level.label} alcanzada':'Meta de ${level.label}: ${level.goal} % de aciertos',textAlign:TextAlign.center),
       if(finishing)const Center(child:CircularProgressIndicator())else...[
-        RewardOffer(key:ValueKey(roundSource),prefs:prefs,source:roundSource,onChanged:()=>setState((){})),
+        if(!interstitialShown)RewardOffer(key:ValueKey(roundSource),prefs:prefs,source:roundSource,showUnavailable:true,onChanged:()=>setState((){})),
         const SizedBox(height:16),FilledButton(onPressed:(){
-          if(mode==6&&!passed)selectedAdventure=adventure;
           start(mode,fresh:true);
-        },child:Text(mode==6&&passed&&adventure<100?'Siguiente nivel':'Nueva ronda')),
+        },child:Text(mode==6&&passed&&adventure<100?'Siguiente nivel':'Siguiente desafío')),
         TextButton(onPressed:leaveRound,child:const Text('Otros desafíos')),
       ],
     ]);
@@ -412,13 +444,14 @@ class _GameHubState extends State<GameHub> {
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[IconButton(tooltip:'Guardar y volver',onPressed:spendingHint?null:leaveRound,icon:const Icon(Icons.arrow_back)),
         Expanded(child:Text(title,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700)))]),
+      if(challenge!=null)Text(challenge!.label,style:Theme.of(context).textTheme.labelLarge),
       Wrap(spacing:16,runSpacing:4,children:[Text('Pregunta ${index+1} / ${questions.length}'),Text('✓ $score   •   Racha $streak')]),
       const SizedBox(height:8),LinearProgressIndicator(value:(index+(selected==null?0:1))/questions.length,minHeight:8,borderRadius:BorderRadius.circular(8)),
       const SizedBox(height:20),Text(q.prompt,style:TextStyle(fontSize:widget.fontSize,height:1.45,fontWeight:FontWeight.w600)),
       const SizedBox(height:12),
       if(selected==null&&!hintUsed&&HintCredits.balance(prefs,DateTime.now())>0)TextButton.icon(onPressed:spendingHint?null:useHint,icon:const Icon(Icons.lightbulb_outline),label:Text('Usar 1 pista (${HintCredits.balance(prefs,DateTime.now())} disponibles)')),
       if(hintUsed)Text('Pista: ${q.reference}',style:Theme.of(context).textTheme.titleMedium),
-      for(var i=0;i<q.options.length;i++)Padding(padding:const EdgeInsets.only(bottom:9),child:OutlinedButton(
+      for(var i=0;i<q.options.length;i++)Padding(padding:const EdgeInsets.only(bottom:9),child:Semantics(label:'Opción ${i+1}',button:true,child:OutlinedButton(
         style:OutlinedButton.styleFrom(padding:const EdgeInsets.all(14),minimumSize:const Size.fromHeight(56),
           backgroundColor:selected==null?null:i==q.correct?colors.primaryContainer:i==selected?colors.errorContainer:null,
           disabledForegroundColor:selected!=null&&i==q.correct?colors.onPrimaryContainer:selected==i?colors.onErrorContainer:colors.onSurface),
@@ -426,7 +459,7 @@ class _GameHubState extends State<GameHub> {
           Expanded(child:Text(q.options[i],style:const TextStyle(fontSize:17),textAlign:TextAlign.left)),
           if(selected!=null&&i==q.correct)const Icon(Icons.check_circle,color:Colors.green),
           if(selected==i&&i!=q.correct)const Icon(Icons.cancel,color:Colors.red),
-        ]))),
+        ])))),
       if(selected!=null)...[
         Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(selected==q.correct?'¡Excelente!':'Sigue aprendiendo',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:19)),

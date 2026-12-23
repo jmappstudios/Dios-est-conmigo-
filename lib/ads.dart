@@ -26,6 +26,10 @@ class AdsRuntime {
       ? 'ca-app-pub-3940256099942544/5224354917'
       : 'ca-app-pub-2945913298554024/9377601338';
 
+  // This is a separate ad format. Never reuse a banner or rewarded unit ID.
+  static String get gameInterstitialId => _testAds
+      ? 'ca-app-pub-3940256099942544/1033173712'
+      : const String.fromEnvironment('GAME_INTERSTITIAL_AD_UNIT');
   static const request = AdRequest(nonPersonalizedAds: true);
 
   static void start() {
@@ -258,11 +262,90 @@ class HintCredits {
   }
 }
 
+/// A conservative local frequency cap for normal fullscreen game ads.
+/// Counts actual displayed impressions, never requests or failed loads.
+class GameAdLimit {
+  static const key='gameInterstitialLimit';
+  static const maxPerDay=3;
+  static const minGap=Duration(minutes:3);
+  static int count(SharedPreferences prefs,DateTime now){
+    final row=prefs.getStringList(key)??[];
+    return row.length==3&&row[0]=='${localPrayerDay(now)}'?(int.tryParse(row[1])??0):0;
+  }
+  static bool eligible(SharedPreferences prefs,DateTime now){
+    if(count(prefs,now)>=maxPerDay)return false;
+    final row=prefs.getStringList(key)??[];
+    final last=row.length==3?int.tryParse(row[2]):null;
+    return last==null||now.millisecondsSinceEpoch-last>=minGap.inMilliseconds;
+  }
+  static Future<bool> record(SharedPreferences prefs,DateTime now)=>
+    prefs.setStringList(key,['${localPrayerDay(now)}','${count(prefs,now)+1}','${now.millisecondsSinceEpoch}']);
+}
+
+/// Preload while the player is busy. At a completed-round transition, show
+/// only an already-loaded ad; a missing or late ad never interrupts gameplay.
+class GameBreakAds {
+  static InterstitialAd? _ready;
+  static DateTime? _loadedAt;
+  static bool _loading=false;
+  static Future<void> prepare(SharedPreferences prefs) async{
+    if(_loading||_ready!=null||AdsRuntime.gameInterstitialId.isEmpty||
+        !AdsRuntime.enabled||!GameAdLimit.eligible(prefs,DateTime.now()))return;
+    _loading=true;
+    try{
+      if(!await AdsRuntime.canShow())return;
+      final result=Completer<void>();
+      await InterstitialAd.load(adUnitId:AdsRuntime.gameInterstitialId,
+        request:AdsRuntime.request,adLoadCallback:InterstitialAdLoadCallback(
+          onAdLoaded:(ad){
+            if(result.isCompleted||!AdsRuntime.allowed.value){ad.dispose();if(!result.isCompleted)result.complete();return;}
+            _ready=ad;_loadedAt=DateTime.now();if(_testAds)debugPrint('Dios Contigo game interstitial loaded');result.complete();
+          },
+          onAdFailedToLoad:(_){if(!result.isCompleted)result.complete();},
+        ));
+      await result.future.timeout(const Duration(seconds:20),onTimeout:(){if(!result.isCompleted)result.complete();});
+    }catch(_){/* offline or no inventory: skip */}
+    finally{_loading=false;}
+  }
+  static Future<bool> showAfterRound(SharedPreferences prefs,BuildContext context,
+      bool Function() stillOnResult) async{
+    final date=DateTime.now();
+    final ad=_ready;
+    if(ad==null||_loadedAt==null||AdsRuntime.busy.value||!GameAdLimit.eligible(prefs,date))return false;
+    _ready=null;
+    if(date.difference(_loadedAt!)>const Duration(minutes:45)){
+      ad.dispose();return false;
+    }
+    AdsRuntime.busy.value=true;
+    var displayed=false;
+    final done=Completer<void>();
+    void end(){if(!done.isCompleted)done.complete();}
+    try{
+      if(!await AdsRuntime.canShow()||!context.mounted||
+          !stillOnResult()||ModalRoute.of(context)?.isCurrent!=true||
+          WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return false;
+      ad.fullScreenContentCallback=FullScreenContentCallback<InterstitialAd>(
+        onAdShowedFullScreenContent:(_){
+          displayed=true;if(_testAds)debugPrint('Dios Contigo game interstitial displayed');
+          unawaited(GameAdLimit.record(prefs,date).catchError((Object _)=>false));
+        },
+        onAdFailedToShowFullScreenContent:(_,__)=>end(),
+        onAdDismissedFullScreenContent:(_)=>end(),
+      );
+      await ad.show();
+      await done.future;
+    }catch(_){/* no ad must ever block a result */}
+    finally{ad.dispose();AdsRuntime.busy.value=false;}
+    return displayed;
+  }
+}
+
 class RewardOffer extends StatefulWidget {
-  const RewardOffer({super.key, required this.prefs, required this.source, this.onChanged});
+  const RewardOffer({super.key, required this.prefs, required this.source, this.onChanged,this.showUnavailable=false});
   final SharedPreferences prefs;
   final String source;
   final VoidCallback? onChanged;
+  final bool showUnavailable;
 
   @override
   State<RewardOffer> createState() => _RewardOfferState();
@@ -343,6 +426,11 @@ class _RewardOfferState extends State<RewardOffer> {
     valueListenable: AdsRuntime.allowed,
     builder: (context, allowed, _) {
       if (!allowed || !HintCredits.eligible(widget.prefs, DateTime.now(), widget.source)) {
+        if(widget.showUnavailable){
+          return Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(
+            !allowed?'Anuncio no disponible en este momento. Puedes continuar.':'La recompensa no está disponible para este resultado. Puedes continuar.',
+            style:Theme.of(context).textTheme.bodySmall,textAlign:TextAlign.center));
+        }
         return const SizedBox.shrink();
       }
       return ValueListenableBuilder<bool>(valueListenable: AdsRuntime.busy,

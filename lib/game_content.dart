@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'bible.dart';
+import 'game_schedule.dart';
 
 class PracticeQuestion {
   final String id, prompt, reference;
@@ -43,9 +44,10 @@ class GameCatalogue {
   }
   final List<GameVerse> entries;
   final List<GameVerse> shortVerses;
+  final List<GameVerse> dailyEntries;
   final Map<String, Set<int>> sources;
   final Map<int, List<String>> vocabulary;
-  const GameCatalogue(this.entries, this.shortVerses, this.sources, this.vocabulary);
+  const GameCatalogue(this.entries, this.shortVerses, this.sources, this.vocabulary, this.dailyEntries);
 
   static Future<GameCatalogue> _read() async {
     final eligible = <GameVerse>[], short = <GameVerse>[];
@@ -90,7 +92,7 @@ class GameCatalogue {
     final shortSeen = <String>{};
     return GameCatalogue(List.unmodifiable(selected),
       List.unmodifiable(short.where((v) => shortSeen.add(v.text.toLowerCase()))),
-      sources, dictionary.map((k,v) => MapEntry(k, v.toList()..sort())));
+      sources, dictionary.map((k,v) => MapEntry(k, v.toList()..sort())), List.unmodifiable(unique));
   }
 
   PracticeQuestion question(GameVerse row, int kind, Random random, {bool advanced = false}) {
@@ -155,10 +157,54 @@ class GameCatalogue {
     });
   }
 
-  List<PracticeQuestion> adventure(int level) {
+  /// Each of the five quiz styles and the mixed daily challenge receives an
+  /// exclusive date-based set. Extra rounds use a disjoint reserved section.
+  bool quizExhausted(int mode, int ordinal) =>
+      mode != 4 && ordinal >= 365 &&
+      3650 + (ordinal - 365) * 40 >= dailyEntries.length;
+
+  List<PracticeQuestion> quizChallenge(int mode,int ordinal,int count,{bool advanced=false}) {
+    if(mode==4){
+      final n=ordinal<365?10:count;
+      return List.generate(n,(i){
+        final number=ordinal*40+i;
+        final all=advanced?(number.isEven?List.generate(39,(i)=>i):List.generate(27,(i)=>39+i)):List.generate(66,(i)=>i);
+        final books=ChallengeCombinations.select(all,4,advanced?number~/2:number,salt:1909)..sort();
+        final last=number.isOdd;
+        final correct=last?books.last:books.first;
+        return shuffledQuestion('order-${books.join("-")}', '¿Cuál de estos libros aparece ${last?"al final":"primero"} en la RVR 1909?',
+          bibleBookNames[correct],books.where((b)=>b!=correct).map((b)=>bibleBookNames[b]),
+          books.map((b)=>bibleBookNames[b]).join(' → '),Random(number+4));
+      });
+    }
+    if(quizExhausted(mode,ordinal))return [];
+    final start=ordinal<365?ordinal*10:3650+(ordinal-365)*40;
+    final length=min(ordinal<365?10:count,dailyEntries.length-start);
+    final rotation=(mode==5?4:mode)*3650;
+    return List.generate(length,(i){
+      final index=(start+i+rotation)%dailyEntries.length;
+      final kind=mode==5?i%4:mode;
+      return question(dailyEntries[index],kind,Random(index+mode*100000),advanced:advanced);
+    });
+  }
+
+  List<GameVerse> verseChallenge(int ordinal){
+    final start=ordinal*5;
+    if(start+5>shortVerses.length)return [];
+    return shortVerses.sublist(start,start+5);
+  }
+
+  List<PracticeQuestion> adventure(int level,{int? diversification}) {
     final b = (level - 1) * 66 ~/ 100;
     final primary = entries.where((v) => v.book == b).toList();
     final remainder = entries.where((v) => v.book != b && (v.book < 39) == (b < 39)).toList();
+    if(diversification!=null){
+      final length=8+(level-1)~/20;
+      final anchor=primary.isNotEmpty?primary[diversification%primary.length]:remainder.first;
+      final options=[...primary,...remainder].where((v)=>v.id!=anchor.id).take(45).toList();
+      final rows=[anchor,...ChallengeCombinations.select(options,length-1,diversification,salt:level*901)];
+      return List.generate(rows.length,(i)=>question(rows[i],i%4,Random(diversification+level*100+i),advanced:level>50));
+    }
     primary.shuffle(Random(level * 23));
     remainder.shuffle(Random(level * 47));
     final rows = [...primary, ...remainder].take(8 + (level - 1) ~/ 20).toList();
