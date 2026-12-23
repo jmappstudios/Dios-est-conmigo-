@@ -1,0 +1,160 @@
+import 'dart:math';
+import 'bible.dart';
+
+class PracticeQuestion {
+  final String id, prompt, reference;
+  final List<String> options;
+  final int correct;
+  const PracticeQuestion(this.id, this.prompt, this.options, this.correct, this.reference);
+  Map<String, dynamic> toJson() => {'id': id, 'prompt': prompt, 'options': options,
+    'correct': correct, 'reference': reference};
+  factory PracticeQuestion.fromJson(Map<String, dynamic> json) => PracticeQuestion(
+    json['id'] as String, json['prompt'] as String,
+    List<String>.from(json['options'] as List), json['correct'] as int,
+    json['reference'] as String);
+}
+
+PracticeQuestion shuffledQuestion(String id, String prompt, String correct,
+    Iterable<String> wrong, String reference, Random random) {
+  final options = [correct, ...wrong.where((s) => s != correct).toSet()]..shuffle(random);
+  return PracticeQuestion(id, prompt, options, options.indexOf(correct), reference);
+}
+
+class GameVerse {
+  final int book, chapter, number;
+  final String text;
+  const GameVerse(this.book, this.chapter, this.number, this.text);
+  String get id => '$book-$chapter-$number';
+  String get reference => '${bibleBookNames[book]} $chapter:$number';
+}
+
+/// A deterministic catalogue using only the integrated RVR 1909.
+class GameCatalogue {
+  static final words = RegExp(r'[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{5,}');
+  static Future<GameCatalogue>? _instance;
+  static Future<GameCatalogue> load() => _instance ??= _read();
+  final List<GameVerse> entries;
+  final List<GameVerse> shortVerses;
+  final Map<String, Set<int>> sources;
+  final Map<int, List<String>> vocabulary;
+  const GameCatalogue(this.entries, this.shortVerses, this.sources, this.vocabulary);
+
+  static Future<GameCatalogue> _read() async {
+    final eligible = <GameVerse>[], short = <GameVerse>[];
+    final sources = <String, Set<int>>{}, dictionary = <int, Set<String>>{};
+    for (var b = 0; b < bibleBookNames.length; b++) {
+      final book = await BibleBook.load(b);
+      for (var c = 0; c < book.chapters.length; c++) {
+        for (final verse in book.chapters[c]) {
+          final text = verse.text.trim();
+          if (text.length < 30 || text.length > 145) continue;
+          final row = GameVerse(b, c + 1, verse.number, text);
+          sources.putIfAbsent(text.toLowerCase(), () => {}).add(b);
+          final matches = words.allMatches(text).map((m) => m.group(0)!.toLowerCase()).toList();
+          if (matches.length >= 3 && text.length >= 40 && text.length <= 130) {
+            eligible.add(row);
+            for (final token in matches) {
+              dictionary.putIfAbsent(token.length, () => {}).add(token);
+            }
+          }
+          final count = text.split(RegExp(r'\s+')).length;
+          if (count >= 5 && count <= 12 && text.length <= 85) short.add(row);
+        }
+      }
+    }
+    final random = Random(1909);
+    eligible.shuffle(random);
+    short.shuffle(Random(1910));
+    final seen = <String>{};
+    final unique = eligible.where((row) => seen.add(row.text.toLowerCase())).toList();
+    // Guarantee representation of every book before filling the remaining slots.
+    final selected = <GameVerse>[];
+    final books = <int>{};
+    for (final row in unique) {
+      if (books.add(row.book)) selected.add(row);
+    }
+    final ids = selected.map((v) => v.id).toSet();
+    selected.addAll(unique.where((v) => !ids.contains(v.id)).take(5000 - selected.length));
+    selected.shuffle(Random(2026));
+    if (selected.length != 5000 || books.length != 66) {
+      throw StateError('Catálogo bíblico incompleto');
+    }
+    final shortSeen = <String>{};
+    return GameCatalogue(List.unmodifiable(selected),
+      List.unmodifiable(short.where((v) => shortSeen.add(v.text.toLowerCase()))),
+      sources, dictionary.map((k,v) => MapEntry(k, v.toList()..sort())));
+  }
+
+  PracticeQuestion question(GameVerse row, int kind, Random random, {bool advanced = false}) {
+    final id = 'rvr-${row.id}-$kind';
+    if (kind == 0) {
+      final wrong = <String>[];
+      final start = random.nextInt(entries.length);
+      for (var i = 0; i < entries.length && wrong.length < 3; i++) {
+        final other = entries[(start + i) % entries.length];
+        if (other.id != row.id && other.text.toLowerCase() != row.text.toLowerCase() &&
+            (!advanced || (other.book < 39) == (row.book < 39))) wrong.add(other.text);
+      }
+      return shuffledQuestion(id, '¿Cuál de estos versículos corresponde a ${row.reference}?',
+        row.text, wrong, row.reference, random);
+    }
+    final wrongBooks = List.generate(66, (i) => i).where((i) =>
+      !sources[row.text.toLowerCase()]!.contains(i) &&
+      (!advanced || (i < 39) == (row.book < 39))).toList()..shuffle(random);
+    if (kind == 1) {
+      final truth = random.nextBool();
+      final claimed = truth ? row.book : wrongBooks.first;
+      return PracticeQuestion(id, 'Este pasaje aparece en ${bibleBookNames[claimed]}:\n\n${row.text}',
+        const ['Verdadero', 'Falso'], truth ? 0 : 1, row.reference);
+    }
+    if (kind == 3) {
+      return shuffledQuestion(id, '¿En qué libro aparece?\n\n${row.text}', bibleBookNames[row.book],
+        wrongBooks.take(3).map((i) => bibleBookNames[i]), row.reference, random);
+    }
+    final matches = words.allMatches(row.text).toList();
+    final match = matches[matches.length ~/ 2];
+    final word = match.group(0)!;
+    final lower = row.text.toLowerCase();
+    final wrong = <String>{};
+    // Sample from similar-length words without shuffling the entire dictionary.
+    for (final offset in [0, 1, -1, 2, -2, 3, -3]) {
+      final candidates = vocabulary[word.length + offset] ?? const <String>[];
+      if (candidates.isEmpty) continue;
+      final start = random.nextInt(candidates.length);
+      for (var i = 0; i < candidates.length && wrong.length < 3; i++) {
+        final candidate = candidates[(start + i) % candidates.length];
+        if (!lower.contains(candidate)) wrong.add(candidate);
+      }
+      if (wrong.length == 3) break;
+    }
+    if (wrong.length < 3) throw StateError('No hay distractores: ${row.reference}');
+    return shuffledQuestion(id, row.text.replaceRange(match.start, match.end, '_____'),
+      word, wrong, row.reference, random);
+  }
+
+  List<PracticeQuestion> pool(int kind, Random random, {bool advanced = false}) =>
+    entries.skip(kind * 1250).take(1250)
+      .map((row) => question(row, kind, random, advanced: advanced)).toList();
+
+  static int day(DateTime date) => DateTime.utc(date.year, date.month, date.day)
+      .difference(DateTime.utc(1970)).inDays;
+  List<PracticeQuestion> daily(DateTime date) {
+    final slot = day(date) % 365;
+    return List.generate(10, (i) {
+      final index = slot * 10 + i;
+      // Stable content for a local calendar day, 365 nonoverlapping rounds.
+      return question(entries[index], i % 4, Random(1909 + index));
+    });
+  }
+
+  List<PracticeQuestion> adventure(int level) {
+    final b = (level - 1) * 66 ~/ 100;
+    final primary = entries.where((v) => v.book == b).toList();
+    final remainder = entries.where((v) => v.book != b && (v.book < 39) == (b < 39)).toList();
+    primary.shuffle(Random(level * 23));
+    remainder.shuffle(Random(level * 47));
+    final rows = [...primary, ...remainder].take(8 + (level - 1) ~/ 20).toList();
+    return List.generate(rows.length, (i) => question(rows[i], i % 4,
+      Random(level * 100 + i), advanced: level > 50));
+  }
+}

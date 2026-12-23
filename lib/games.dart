@@ -7,12 +7,12 @@ import 'device_media.dart';
 import 'growth_progress.dart';
 import 'ads.dart';
 
-class PracticeQuestion {
-  final String id, prompt, reference;
-  final List<String> options;
-  final int correct;
-  const PracticeQuestion(this.id,this.prompt,this.options,this.correct,this.reference);
-}
+import 'game_content.dart';
+import 'game_puzzles.dart';
+import 'game_achievements.dart';
+import 'dart:convert';
+export 'game_content.dart' show PracticeQuestion;
+
 const facts = <(String,String,String,String,String,String)>[
  ('¿Quién construyó el arca?','Noé','Moisés','Abraham','Isaac','Génesis 6:14'),
  ('¿Dónde nació Jesús?','Belén','Nazaret','Jericó','Roma','Mateo 2:1'),
@@ -100,75 +100,21 @@ Future<List<PracticeQuestion>> questionsFor(int mode,Random random,{bool advance
     });
   }
   final out=<PracticeQuestion>[];
-  if(mode==0) {
+  if(mode==0 || mode==1) {
     for(int i=0;i<facts.length;i++) {
       final f=facts[i];
-      out.add(shuffled('fact$i',f.$1,f.$2,[f.$3,f.$4,f.$5],f.$6,random));
-    }
-    return out;
-  }
-  if(mode==1) {
-    for(int i=0;i<facts.length;i++) {
-      final f=facts[i];
-      final truth=random.nextBool();
-      final distractor = (level?.index ?? 0) >= GameLevel.explorador.index
-          ? [f.$3, f.$4, f.$5][random.nextInt(3)]
-          : f.$3;
-      out.add(PracticeQuestion('check$i','${f.$1} Respuesta: ${truth?f.$2:distractor}.', ['Verdadero','Falso'],truth?0:1,f.$6));
-    }
-    return out;
-  }
-  final words=RegExp(r'[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{5,}');
-  final vocabulary=<String>{};
-  final samples=<(int,int,BibleVerse)>[];
-  for(int b=0;b<66;b++) {
-    final book=await BibleBook.load(b);
-    for(int c=0;c<book.chapters.length;c++) {
-      final verses=book.chapters[c];
-      // Stable selection lets the history survive across sessions.
-      final verse=verses.firstWhere((v)=>v.text.length>=35&&v.text.length<=180&&words.allMatches(v.text).length>=3,orElse:()=>verses.first);
-      if(verse.text.length>220||words.allMatches(verse.text).length<2)continue;
-      samples.add((b,c,verse));
-      vocabulary.addAll(words.allMatches(verse.text).map((m)=>m.group(0)!.toLowerCase()));
-    }
-  }
-  final allWords=vocabulary.toList();
-  final duplicateSources = <String, Set<int>>{};
-  if (mode == 3) {
-    final prompts = samples.map((sample) => sample.$3.text.toLowerCase()).toSet();
-    for (var b = 0; b < 66; b++) {
-      final book = await BibleBook.load(b);
-      for (final chapter in book.chapters) {
-        for (final verse in chapter) {
-          final text = verse.text.toLowerCase();
-          if (prompts.contains(text)) {
-            duplicateSources.putIfAbsent(text, () => {}).add(b);
-          }
-        }
+      if(mode==0){
+        out.add(shuffled('fact$i',f.$1,f.$2,[f.$3,f.$4,f.$5],f.$6,random));
+      }else{
+        final truth=random.nextBool();
+        final wrong=[f.$3,f.$4,f.$5][random.nextInt(3)];
+        out.add(PracticeQuestion('check$i','${f.$1} Respuesta: ${truth?f.$2:wrong}.',
+          ['Verdadero','Falso'],truth?0:1,f.$6));
       }
     }
   }
-  for(final sample in samples) {
-    final (b,c,v)=sample;
-    final ref='${bibleBookNames[b]} ${c+1}:${v.number}';
-    final id='$b-$c-${v.number}';
-    if(mode==3) {
-      final wrong=List.generate(66,(i)=>i).where((i)=>i!=b && !duplicateSources[v.text.toLowerCase()]!.contains(i) && (!advanced || (i<39)==(b<39))).map((i)=>bibleBookNames[i]).toList()..shuffle(random);
-      out.add(shuffled(id,'¿En qué libro aparece?\n\n${v.text}',bibleBookNames[b],wrong.take(3).toList(),ref,random));
-    } else {
-      final matches=words.allMatches(v.text).toList();
-      final match=matches[matches.length~/2];
-      final word=match.group(0)!;
-      final distance = level == GameLevel.maestro ? 0 : 2;
-      final lowerVerse = v.text.toLowerCase();
-      final alternatives = allWords.where((w)=>w!=word.toLowerCase()&& !lowerVerse.contains(w)
-          && (w.length-word.length).abs()<=2).toList()..shuffle(random);
-      final close = alternatives.where((w) => (w.length - word.length).abs() <= distance).toList();
-      final wrong = close.length >= 3 ? close : alternatives;
-      if(wrong.length<3)continue;
-      out.add(shuffled(id,v.text.replaceRange(match.start,match.end,'_____'),word,wrong.take(3).toList(),ref,random));
-    }
-  }
+  final data=await GameCatalogue.load();
+  out.addAll(data.pool(mode,random,advanced:advanced));
   return out;
 }
 
@@ -197,6 +143,7 @@ enum GameLevel {
   }
 }
 
+
 class GameHub extends StatefulWidget {
   const GameHub({super.key,required this.prefs,required this.fontSize,this.onPlayingChanged});
   final SharedPreferences prefs;
@@ -204,143 +151,288 @@ class GameHub extends StatefulWidget {
   final ValueChanged<bool>? onPlayingChanged;
   @override State<GameHub> createState()=>_GameHubState();
 }
+
 class _GameHubState extends State<GameHub> {
   final random=Random();
   final names=['Trivia bíblica','Verdadero o falso','Completa el versículo','Encuentra el libro','Orden de los libros'];
   final icons=[Icons.lightbulb_outline,Icons.fact_check_outlined,Icons.draw_outlined,Icons.auto_stories_outlined,Icons.sort];
-  final subtitles=['Personajes y acontecimientos','Pon a prueba lo que sabes','Encuentra la palabra que falta','Reconoce pasajes de los 66 libros','Identifica qué libro aparece primero'];
-  int count=25, mode=0,index=0, score=0,streak=0,best=0;
+  final subtitles=['Personajes, historias y pasajes','Pon a prueba tus conocimientos','Encuentra la palabra que falta','Reconoce pasajes de los 66 libros','Identifica el orden de los libros'];
+  int count=25, mode=0,index=0,score=0,streak=0,adventure=1,difficulty=0;
   int? selected;
-  bool loading=false, advanced=false;
-  late bool answerSound = widget.prefs.getBool('answerSound') ?? true;
-  late int unlocked = (widget.prefs.getInt('gameUnlocked') ?? 0).clamp(0, GameLevel.values.length - 1);
-  GameLevel level = GameLevel.inicial;
-  bool newLevel = false;
-  bool hintUsed = false, spendingHint = false;
-  String roundSource = '';
-  @override void initState() {
+  bool loading=false,advanced=false,finishing=false,newLevel=false,hintUsed=false,spendingHint=false;
+  late bool answerSound=widget.prefs.getBool('answerSound')??true;
+  late int unlocked=(widget.prefs.getInt('gameUnlocked')??0).clamp(0,GameLevel.values.length-1);
+  GameLevel level=GameLevel.inicial;
+  late int selectedAdventure=GameAchievements.level(widget.prefs);
+  String roundSource='',saveKey='';
+  String? error;
+  List<PracticeQuestion>? round;
+  PuzzleKind? puzzle;
+  SharedPreferences get prefs=>widget.prefs;
+  bool get special=>mode>=5;
+  int get goal=>mode==6?(70+((adventure-1)~/20)*5):level.goal;
+  int get today=>GameCatalogue.day(DateTime.now());
+  String get dailySource=>'daily-$today';
+  String get title=>mode==5?'Reto diario':mode==6?'Aventura · Nivel $adventure':names[mode];
+  String _key(int m,int a)=>'quiz-v2-$m-${m==5?today:m==6?a:0}';
+
+  @override void initState(){
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) widget.onPlayingChanged?.call(false); });
+    WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted)widget.onPlayingChanged?.call(false);});
   }
-  void leaveRound() {
-    setState(() => round = null);
+  void leaveRound(){
+    setState((){round=null;puzzle=null;error=null;});
     widget.onPlayingChanged?.call(false);
   }
-  Future<void> useHint() async {
-    if (hintUsed || spendingHint || selected != null) return;
-    setState(() => spendingHint = true);
-    var saved = false;
-    try { saved = await HintCredits.spend(widget.prefs, DateTime.now()); } catch (_) { }
-    if (!mounted) return;
-    setState(() { hintUsed = saved; spendingHint = false; });
-  }
-
-  void nextQuestion() {
-    final roundLength = round!.length;
-    if (selected == null || index >= roundLength) return;
-    setState(() {
-      index++;
-      hintUsed = false;
-      if (index == roundLength) {
-        unawaited(GrowthProgress.recordGameRound(widget.prefs, DateTime.now()));
-      }
-      selected = null;
-      if (index == roundLength && level.passed(score, roundLength) &&
-          level.index == unlocked && unlocked < GameLevel.values.length - 1) {
-        unlocked++;
-        newLevel = true;
-        widget.prefs.setInt('gameUnlocked', unlocked);
-      }
-    });
-    if (index == roundLength) widget.onPlayingChanged?.call(false);
-  }
-  List<PracticeQuestion>? round;
-  String? error;
-  Future<void> start(int m) async {
+  void _openPuzzle(PuzzleKind kind){
+    setState(()=>puzzle=kind);
     widget.onPlayingChanged?.call(true);
-    setState((){mode=m;loading=true;error=null;round=null;newLevel=false;hintUsed=false;spendingHint=false;roundSource='game-${DateTime.now().microsecondsSinceEpoch}';});
+  }
+  bool get passed=>round!=null && score*100>=round!.length*goal;
+
+  void _save(){
+    if(round==null||saveKey.isEmpty)return;
+    unawaited(prefs.setString(saveKey,jsonEncode({
+      'questions':round!.map((q)=>q.toJson()).toList(),'mode':mode,'index':index,'score':score,
+      'streak':streak,'selected':selected,'hint':hintUsed,'source':roundSource,
+      'level':level.index,'adventure':adventure,'newLevel':newLevel,
+    })));
+    unawaited(prefs.setString('lastBibleQuiz',saveKey));
+  }
+  bool _restore(String key){
+    final raw=prefs.getString(key);
+    if(raw==null)return false;
     try{
-      final pool=await questionsFor(m,random,advanced:advanced || level.index >= GameLevel.experto.index, level: level);
-      final used=(widget.prefs.getStringList('played$m')??[]).toSet();
-      final next=level.prepare(selectRound(pool,used,count,random), random);
+      final j=jsonDecode(raw) as Map<String,dynamic>;
+      final list=(j['questions'] as List).map((q)=>PracticeQuestion.fromJson(Map<String,dynamic>.from(q as Map))).toList();
+      final at=j['index'] as int;
+      if(list.isEmpty||at<0||at>=list.length)return false;
+      final m=j['mode'] as int;
+      if(m==5&&key!=_key(5,0))return false;
+      setState((){
+        round=list;mode=m;index=at;score=j['score'] as int;streak=j['streak'] as int;selected=j['selected'] as int?;
+        hintUsed=j['hint'] as bool;roundSource=j['source'] as String;saveKey=key;
+        level=GameLevel.values[j['level'] as int];adventure=j['adventure'] as int;
+        newLevel=false;error=null;loading=false;spendingHint=false;
+      });
+      widget.onPlayingChanged?.call(true);
+      return true;
+    }catch(_){return false;}
+  }
+  bool _hasPaused(String? key){
+    if(key==null||!key.startsWith('quiz-v2-')||(key.startsWith('quiz-v2-5-')&&key!=_key(5,0)))return false;
+    try{
+      final raw=prefs.getString(key);if(raw==null)return false;
+      final j=jsonDecode(raw) as Map<String,dynamic>;
+      return (j['index'] as int)<(j['questions'] as List).length;
+    }catch(_){return false;}
+  }
+  Future<void> start(int m,{bool fresh=false}) async{
+    final target=selectedAdventure;
+    final roundDate=DateTime.now();
+    final key=m==5?'quiz-v2-5-${GameCatalogue.day(roundDate)}':_key(m,target);
+    if(!fresh&&_restore(key))return;
+    widget.onPlayingChanged?.call(true);
+    setState((){
+      mode=m;loading=true;error=null;round=null;newLevel=false;hintUsed=false;spendingHint=false;
+      adventure=target;saveKey=key;
+      roundSource=m==5?'daily-${GameCatalogue.day(roundDate)}':m==6?'adventure-$target':'game-${DateTime.now().microsecondsSinceEpoch}';
+    });
+    try{
+      List<PracticeQuestion> next;
+      if(m==5){
+        next=(await GameCatalogue.load()).daily(roundDate);
+      }else if(m==6){
+        next=(await GameCatalogue.load()).adventure(target);
+      }else{
+        final pool=await questionsFor(m,random,advanced:advanced||level.index>=GameLevel.experto.index,level:level);
+        final used=(prefs.getStringList('played$m')??[]).toSet();
+        // Finish all unseen material before recycling previously answered questions.
+        final unseen=pool.where((q)=>!used.contains(q.id)).toList();
+        if(unseen.isEmpty){
+          await prefs.setStringList('played$m',[]);
+          next=level.prepare(selectRound(pool,{},count,random),random);
+        }else{
+          next=level.prepare(selectRound(unseen,{},count,random),random);
+        }
+      }
       if(next.isEmpty)throw StateError('No hay preguntas');
       if(!mounted)return;
-      setState((){round=next;index=score=streak=0;selected=null;loading=false;best=widget.prefs.getInt('best$m')??0;});
-    }catch(_){if(mounted){setState((){loading=false;error='No se pudieron cargar los desafíos. Intenta de nuevo.';});widget.onPlayingChanged?.call(false);}}
+      setState((){
+        round=next;index=score=streak=0;selected=null;loading=false;
+      });
+      _save();
+    }catch(_){
+      if(mounted){
+        setState((){loading=false;error='No se pudieron cargar los desafíos. Intenta de nuevo.';});
+        widget.onPlayingChanged?.call(false);
+      }
+    }
   }
-  void answer(int i) {
-    if(selected!=null || spendingHint)return;
+  Future<void> useHint() async{
+    if(hintUsed||spendingHint||selected!=null)return;
+    setState(()=>spendingHint=true);
+    var saved=false;
+    try{saved=await HintCredits.spend(prefs,DateTime.now());}catch(_){}
+    if(!mounted)return;
+    setState((){hintUsed=saved;spendingHint=false;});_save();
+  }
+  void answer(int i){
+    if(selected!=null||spendingHint||finishing)return;
     final q=round![index];
-    if (answerSound) DeviceMedia.feedback(i == q.correct);
+    if(answerSound)DeviceMedia.feedback(i==q.correct);
     setState((){selected=i;if(i==q.correct){score++;streak++;}else{streak=0;}});
-    final used=(widget.prefs.getStringList('played$mode')??[]).toSet();
-    if (used.contains(q.id)) used.clear();
-    used.add(q.id);
-    widget.prefs.setStringList('played$mode',used.toList());
-    if(score>best){best=score;widget.prefs.setInt('best$mode',best);}
+    if(!special){
+      final used=(prefs.getStringList('played$mode')??[]).toSet()..add(q.id);
+      unawaited(prefs.setStringList('played$mode',used.toList()));
+      if(score>(prefs.getInt('best$mode')??0))unawaited(prefs.setInt('best$mode',score));
+    }
+    _save();
   }
-  @override Widget build(BuildContext context) {
+  Future<void> nextQuestion() async{
+    if(selected==null||index>=round!.length||finishing)return;
+    final length=round!.length;
+    setState((){index++;hintUsed=false;selected=null;if(index==length)finishing=true;});
+    _save();
+    if(index!=length)return;
+    try{
+      await GrowthProgress.recordGameRound(prefs,DateTime.now());
+      if(!special && passed && level.index==unlocked && unlocked<GameLevel.values.length-1){
+        unlocked++;newLevel=true;await prefs.setInt('gameUnlocked',unlocked);
+      }
+      if(mode==6 && passed){
+        final before=GameAchievements.level(prefs);
+        await GameAchievements.unlock(prefs,adventure);
+        selectedAdventure=GameAchievements.level(prefs);
+        newLevel=selectedAdventure>before;
+      }
+      if(mode!=6||passed){await GameAchievements.award(prefs,roundSource,50+score*10);}
+      _save();
+    }finally{
+      if(mounted){setState(()=>finishing=false);widget.onPlayingChanged?.call(false);}
+    }
+  }
+
+  Widget tile(String title,String description,IconData icon,Color background,Color foreground,VoidCallback action){
+    return Card(margin:EdgeInsets.zero,clipBehavior:Clip.antiAlias,child:InkWell(onTap:action,
+      child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Container(width:44,height:44,decoration:BoxDecoration(color:background,borderRadius:BorderRadius.circular(14)),
+          child:Icon(icon,color:foreground,size:26)),
+        const SizedBox(height:10),
+        Text(title,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w700)),
+        const SizedBox(height:4),Text(description,style:const TextStyle(fontSize:13,height:1.3)),
+      ]))));
+  }
+  Widget _hub(){
     final colors=Theme.of(context).colorScheme;
+    final last=prefs.getString('lastBibleQuiz');
+    final palette=[const Color(0xffe0e9d9),const Color(0xffeee1cc),const Color(0xffe7dff0),const Color(0xffdde8f0),const Color(0xfff3e2d6)];
+    final ink=[const Color(0xff42683d),const Color(0xff896234),const Color(0xff735490),const Color(0xff486e89),const Color(0xff97654b)];
+    final cards=<Widget>[
+      for(var i=0;i<names.length;i++)tile(names[i],subtitles[i],icons[i],palette[i],ink[i],()=>start(i)),
+      for(final kind in PuzzleKind.values)tile(kind.label,kind.description,kind.icon,palette[kind.index],ink[kind.index],()=>_openPuzzle(kind)),
+    ];
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:const Color(0xff26332b),borderRadius:BorderRadius.circular(24)),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Row(children:[Icon(Icons.auto_stories_rounded,color:Color(0xffefd29c)),SizedBox(width:8),Text('Aventura de fe',style:TextStyle(color:Color(0xffefd29c),fontSize:22,fontWeight:FontWeight.bold))]),
+          const SizedBox(height:12),
+          Text('Nivel ${GameAchievements.level(prefs)} de 100',style:const TextStyle(color:Colors.white,fontSize:17)),
+          const SizedBox(height:7),
+          LinearProgressIndicator(value:GameAchievements.level(prefs)/100,backgroundColor:const Color(0xff59665d),color:const Color(0xffefd29c),minHeight:8,borderRadius:BorderRadius.circular(8)),
+          const SizedBox(height:14),
+          Wrap(spacing:14,runSpacing:6,children:[
+            Text('★ ${GameAchievements.points(prefs)} puntos',style:const TextStyle(color:Color(0xffefd29c))),
+            Text('🏅 ${GameAchievements.medal(prefs)}',style:const TextStyle(color:Color(0xffefd29c))),
+          ]),
+        ])),
+      const SizedBox(height:12),
+      Card(child:ListTile(leading:CircleAvatar(backgroundColor:colors.primaryContainer,child:const Icon(Icons.calendar_today_outlined)),
+        title:const Text('Reto diario',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:Text(GameAchievements.finished(prefs,dailySource)?'¡Completado hoy! Puedes practicar otra vez.':'10 preguntas · un reto diferente cada día'),
+        trailing:const Icon(Icons.play_circle_outline),onTap:()=>start(5))),
+      Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(children:[Icon(Icons.map_outlined,color:colors.primary),const SizedBox(width:8),const Expanded(child:Text('Viaje por la Biblia',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)))]),
+        Text('Génesis → Apocalipsis · 100 niveles'),
+        const SizedBox(height:6),
+        DropdownButton<int>(isExpanded:true,value:selectedAdventure,items:[
+          for(var n=1;n<=GameAchievements.level(prefs);n++)DropdownMenuItem(value:n,child:Text('Nivel $n · ${bibleBookNames[(n-1)*66~/100]}')),
+        ],onChanged:(n){if(n!=null)setState(()=>selectedAdventure=n);}),
+        FilledButton.icon(onPressed:()=>start(6),icon:const Icon(Icons.play_arrow),label:const Text('Comenzar aventura')),
+      ]))),
+      if(_hasPaused(last))OutlinedButton.icon(onPressed:()=>_restore(last!),icon:const Icon(Icons.restore),label:const Text('Continuar partida guardada')),
+      const SizedBox(height:12),
+      Text('Pistas disponibles: ${HintCredits.balance(prefs,DateTime.now())}',style:Theme.of(context).textTheme.titleSmall),
+      Text('Dificultad de rompecabezas',style:Theme.of(context).textTheme.titleMedium),
+      Wrap(spacing:8,children:[for(var i=0;i<3;i++)ChoiceChip(label:Text(['Fácil','Media','Difícil'][i]),selected:difficulty==i,onSelected:(_)=>setState(()=>difficulty=i))]),
+      ExpansionTile(title:const Text('Ajustar rondas y sonido'),children:[
+        const Text('Duración de las preguntas'),
+        Wrap(spacing:8,children:[for(final n in [15,25,40])ChoiceChip(label:Text('$n preguntas'),selected:count==n,onSelected:(_)=>setState(()=>count=n))]),
+        const SizedBox(height:8),
+        Wrap(spacing:8,children:[for(final option in GameLevel.values)ChoiceChip(
+          label:Text(option.label),avatar:option.index>unlocked?const Icon(Icons.lock_outline,size:16):null,
+          selected:level==option,onSelected:option.index>unlocked?null:(_)=>setState(()=>level=option))]),
+        Text('Meta: ${level.goal} % de aciertos para avanzar.'),
+        SwitchListTile(title:const Text('Sonidos de respuesta'),value:answerSound,onChanged:(v){setState(()=>answerSound=v);prefs.setBool('answerSound',v);}),
+        SwitchListTile(title:const Text('Distractores del mismo Testamento'),value:advanced||level.index>=GameLevel.experto.index,onChanged:level.index>=GameLevel.experto.index?null:(v)=>setState(()=>advanced=v)),
+      ]),
+      if(error!=null)Text(error!),
+      const SizedBox(height:8),Text('Elige un juego',style:Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height:10),
+      LayoutBuilder(builder:(context,constraints){
+        final width=constraints.maxWidth;
+        final columns=width>=310?2:1;
+        final itemWidth=(width-(columns-1)*10)/columns;
+        return Wrap(spacing:10,runSpacing:10,children:[for(final item in cards)SizedBox(width:itemWidth,child:item)]);
+      }),
+    ]);
+  }
+
+  @override Widget build(BuildContext context){
+    final colors=Theme.of(context).colorScheme;
+    if(puzzle!=null)return GamePuzzle(key:ValueKey((puzzle,difficulty)),kind:puzzle!,prefs:prefs,difficulty:difficulty,onExit:leaveRound);
     if(loading)return const Padding(padding:EdgeInsets.all(32),child:Column(children:[CircularProgressIndicator(),SizedBox(height:16),Text('Preparando una nueva aventura…')]));
     final questions=round;
-    if(questions==null)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Card(child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.emoji_events_outlined, color: colors.primary, size: 32),
-          const SizedBox(height: 12),
-          Text('Reto de la Palabra', style: Theme.of(context).textTheme.headlineMedium),
-        ]),
-      )),
-      Text('Pistas disponibles: ${HintCredits.balance(widget.prefs, DateTime.now())}'),
-      const SizedBox(height:20),const Text('Elige la duración',style:TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
-      Wrap(spacing:8,children:[for(final n in [15,25,40]) ChoiceChip(label:Text('$n preguntas'),selected:count==n,onSelected:(_)=>setState(()=>count=n))]),
-      const SizedBox(height: 12),
-      Text('Nivel', style: Theme.of(context).textTheme.titleMedium),
-      Wrap(spacing: 8, children: [
-        for (final option in GameLevel.values)
-          ChoiceChip(
-            label: Text(option.label),
-            avatar: option.index > unlocked ? const Icon(Icons.lock_outline, size: 16) : null,
-            selected: level == option,
-            onSelected: option.index > unlocked ? null : (_) => setState(() => level = option),
-          ),
-      ]),
-      Text('Meta del nivel: ${level.goal} % de aciertos para avanzar.'),
-      SwitchListTile(title:const Text('Sonidos de respuesta'),value:answerSound,onChanged:(value) {
-        setState(() => answerSound = value);
-        widget.prefs.setBool('answerSound', value);
-      }),
-      SwitchListTile(title:const Text('Distractores del mismo Testamento'),subtitle:const Text('Para encontrar y ordenar libros'),value:advanced || level.index >= GameLevel.experto.index,onChanged:level.index >= GameLevel.experto.index ? null : (value)=>setState(()=>advanced=value)),
-      if(error!=null)Text(error!),
-      const SizedBox(height:14),
-      for(int i=0;i<names.length;i++) Card(child:ListTile(contentPadding:const EdgeInsets.all(16),leading:CircleAvatar(backgroundColor:colors.primaryContainer,child:Icon(icons[i])),title:Text(names[i],style:const TextStyle(fontSize:19,fontWeight:FontWeight.w700)),subtitle:Text('${subtitles[i]}\nRécord: ${widget.prefs.getInt('best$i')??0} aciertos'),trailing:const Icon(Icons.play_circle_outline),onTap:()=>start(i))),
-    ]);
+    if(questions==null)return _hub();
     if(index==questions.length)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Icon(Icons.emoji_events_rounded,color:colors.primary,size:84),
       Text('¡Camino completado!',textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineMedium),
       Text('$score de ${questions.length} aciertos',textAlign:TextAlign.center,style:const TextStyle(fontSize:26)),
-      Text(newLevel ? 'Nivel ${GameLevel.values[unlocked].label} desbloqueado'
-          : level.passed(score, questions.length) ? 'Meta de ${level.label} alcanzada'
-          : 'Meta de ${level.label}: ${level.goal} % de aciertos',
-        textAlign: TextAlign.center),
-      RewardOffer(key:ValueKey(roundSource),prefs:widget.prefs,source:roundSource,onChanged:()=>setState(() {})),
-      const SizedBox(height:20),FilledButton(onPressed:()=>start(mode),child:const Text('Nueva ronda')),TextButton(onPressed:leaveRound,child:const Text('Otros desafíos')),
+      Text(mode==6?(passed?(adventure==100?'¡Has llegado a Apocalipsis!':newLevel?'Siguiente nivel desbloqueado':'Nivel superado'):'Meta: $goal % de aciertos. ¡Inténtalo de nuevo!'):
+        mode==5?'El próximo día encontrarás otro reto.':newLevel?'Nivel ${GameLevel.values[unlocked].label} desbloqueado':passed?'Meta de ${level.label} alcanzada':'Meta de ${level.label}: ${level.goal} % de aciertos',textAlign:TextAlign.center),
+      if(finishing)const Center(child:CircularProgressIndicator())else...[
+        RewardOffer(key:ValueKey(roundSource),prefs:prefs,source:roundSource,onChanged:()=>setState((){})),
+        const SizedBox(height:16),FilledButton(onPressed:(){
+          if(mode==6&&!passed)selectedAdventure=adventure;
+          start(mode,fresh:true);
+        },child:Text(mode==6&&passed&&adventure<100?'Siguiente nivel':'Nueva ronda')),
+        TextButton(onPressed:leaveRound,child:const Text('Otros desafíos')),
+      ],
     ]);
     final q=questions[index];
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Row(children:[IconButton(tooltip:'Volver a desafíos',onPressed:spendingHint?null:leaveRound,icon:const Icon(Icons.arrow_back)),Expanded(child:Text(names[mode],style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700)))]),
-      Wrap(spacing:16,runSpacing:4,children:[Text('${level.label} · Pregunta ${index+1} / ${questions.length}'),Text('✓ $score   •   Racha $streak')]),
+      Row(children:[IconButton(tooltip:'Guardar y volver',onPressed:spendingHint?null:leaveRound,icon:const Icon(Icons.arrow_back)),
+        Expanded(child:Text(title,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700)))]),
+      Wrap(spacing:16,runSpacing:4,children:[Text('Pregunta ${index+1} / ${questions.length}'),Text('✓ $score   •   Racha $streak')]),
       const SizedBox(height:8),LinearProgressIndicator(value:(index+(selected==null?0:1))/questions.length,minHeight:8,borderRadius:BorderRadius.circular(8)),
-      const SizedBox(height:22),Text(q.prompt,style:TextStyle(fontSize:widget.fontSize,height:1.45,fontWeight:FontWeight.w600)),
-      const SizedBox(height:16),
-      if (selected==null && !hintUsed && HintCredits.balance(widget.prefs, DateTime.now())>0)
-        TextButton.icon(onPressed:spendingHint?null:useHint,icon:const Icon(Icons.lightbulb_outline),label:Text('Usar 1 pista (${HintCredits.balance(widget.prefs, DateTime.now())} disponibles)')),
-      if (hintUsed) Text('Pista: ${q.reference}',style:Theme.of(context).textTheme.titleMedium),
-      for(int i=0;i<q.options.length;i++) Padding(padding:const EdgeInsets.only(bottom:10),child:OutlinedButton(style:OutlinedButton.styleFrom(padding:const EdgeInsets.all(16),minimumSize:const Size.fromHeight(56),backgroundColor:selected==null?null:i==q.correct?colors.primaryContainer:i==selected?colors.errorContainer:null,disabledForegroundColor:selected!=null&&i==q.correct?colors.onPrimaryContainer:selected==i?colors.onErrorContainer:colors.onSurface),onPressed:selected==null && !spendingHint?()=>answer(i):null,child:Row(children:[Expanded(child:Text(q.options[i],style:const TextStyle(fontSize:18),textAlign:TextAlign.left)),if(selected!=null&&i==q.correct)const Icon(Icons.check_circle,color:Colors.green),if(selected==i&&i!=q.correct)const Icon(Icons.cancel,color:Colors.red)]))),
+      const SizedBox(height:20),Text(q.prompt,style:TextStyle(fontSize:widget.fontSize,height:1.45,fontWeight:FontWeight.w600)),
+      const SizedBox(height:12),
+      if(selected==null&&!hintUsed&&HintCredits.balance(prefs,DateTime.now())>0)TextButton.icon(onPressed:spendingHint?null:useHint,icon:const Icon(Icons.lightbulb_outline),label:Text('Usar 1 pista (${HintCredits.balance(prefs,DateTime.now())} disponibles)')),
+      if(hintUsed)Text('Pista: ${q.reference}',style:Theme.of(context).textTheme.titleMedium),
+      for(var i=0;i<q.options.length;i++)Padding(padding:const EdgeInsets.only(bottom:9),child:OutlinedButton(
+        style:OutlinedButton.styleFrom(padding:const EdgeInsets.all(14),minimumSize:const Size.fromHeight(56),
+          backgroundColor:selected==null?null:i==q.correct?colors.primaryContainer:i==selected?colors.errorContainer:null,
+          disabledForegroundColor:selected!=null&&i==q.correct?colors.onPrimaryContainer:selected==i?colors.onErrorContainer:colors.onSurface),
+        onPressed:selected==null&&!spendingHint?()=>answer(i):null,child:Row(children:[
+          Expanded(child:Text(q.options[i],style:const TextStyle(fontSize:17),textAlign:TextAlign.left)),
+          if(selected!=null&&i==q.correct)const Icon(Icons.check_circle,color:Colors.green),
+          if(selected==i&&i!=q.correct)const Icon(Icons.cancel,color:Colors.red),
+        ]))),
       if(selected!=null)...[
-        Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:colors.surfaceContainerHighest,borderRadius:BorderRadius.circular(16)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(selected==q.correct?'¡Excelente!':'Sigue aprendiendo',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:19)),Text('Respuesta: ${q.options[q.correct]}'),Text(q.reference)])),
-        const SizedBox(height:12),FilledButton(onPressed:nextQuestion,child:Text(index+1==questions.length?'Ver resultados':'Continuar')),
+        Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(selected==q.correct?'¡Excelente!':'Sigue aprendiendo',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:19)),
+          Text('Respuesta: ${q.options[q.correct]}'),Text(q.reference),
+        ]))),
+        FilledButton(onPressed:nextQuestion,child:Text(index+1==questions.length?'Ver resultados':'Continuar')),
       ],
     ]);
   }

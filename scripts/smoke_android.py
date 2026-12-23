@@ -8,7 +8,7 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
-PACKAGE = "com.jmappstudios.dios_contigo.preview.v101"
+PACKAGE = "com.jmappstudios.dios_contigo.preview.v110"
 ACTIVITY = f"{PACKAGE}/com.jmappstudios.dios_contigo.MainActivity"
 
 
@@ -144,6 +144,15 @@ def main():
         tap("Pestaña 2 de 5")
         wait_for("Génesis 2")
         print("Installed, opened Bible offline, changed chapter and restored it after force-stop.")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        tap("Pestaña 4 de 5")
+        wait_for("Aventura de fe")
+        tap("Reto diario", scroll=True)
+        wait_for("Pregunta 1 / 10", timeout=90)
+        tap("Guardar y volver")
+        tap("Continuar partida guardada", scroll=True)
+        wait_for("Pregunta 1 / 10")
+        print("Opened an offline daily game and resumed the saved round.")
         verify_notification(catalogue)
     except Exception:
         print(adb("logcat", "-d", "-t", "250", "AndroidRuntime:E", "flutter:V", "ActivityTaskManager:W", "*:S"), flush=True)
