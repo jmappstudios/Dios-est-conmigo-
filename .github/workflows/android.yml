@@ -57,18 +57,18 @@ jobs:
           PY
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | tee /tmp/apk-badging
-          grep -F "package: name='com.jmappstudios.dios_contigo.preview.v100'" /tmp/apk-badging | grep -F "versionName='1.0.0'"
-          grep -F "application-label:'Dios Contigo 1.0.0 Pruebas'" /tmp/apk-badging
+          grep -F "package: name='com.jmappstudios.dios_contigo.preview.v101'" /tmp/apk-badging | grep -F "versionName='1.0.1'"
+          grep -F "application-label:'Dios Contigo 1.0.1 Pruebas'" /tmp/apk-badging
           grep -F "launchable-activity: name='com.jmappstudios.dios_contigo.MainActivity'" /tmp/apk-badging
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-debug.apk
-          grep -F "application: label='Dios Contigo 1.0.0 Pruebas' icon='res/drawable-nodpi-v4/ic_bible.png'" /tmp/apk-badging
+          grep -F "application: label='Dios Contigo 1.0.1 Pruebas' icon='res/drawable-nodpi-v4/ic_bible.png'" /tmp/apk-badging
           "$AAPT" dump permissions build/app/outputs/flutter-apk/app-debug.apk | grep -F 'android.permission.POST_NOTIFICATIONS'
           "$AAPT" dump xmltree build/app/outputs/flutter-apk/app-debug.apk AndroidManifest.xml | grep -F 'com.jmappstudios.dios_contigo.ReminderReceiver'
       - uses: actions/upload-artifact@v5
         id: universal_upload
         with:
-          name: Dios-Contigo-1.0.0-Pruebas-APK
+          name: Dios-Contigo-1.0.1-Pruebas-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
       - name: Build a compact ARM64 preview for compatible phones
@@ -100,13 +100,13 @@ jobs:
           PY
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk | tee /tmp/arm64-badging
-          grep -F "package: name='com.jmappstudios.dios_contigo.preview.v100'" /tmp/arm64-badging | grep -F "versionName='1.0.0'"
-          grep -F "application: label='Dios Contigo 1.0.0 Pruebas' icon='res/drawable-nodpi-v4/ic_bible.png'" /tmp/arm64-badging
+          grep -F "package: name='com.jmappstudios.dios_contigo.preview.v101'" /tmp/arm64-badging | grep -F "versionName='1.0.1'"
+          grep -F "application: label='Dios Contigo 1.0.1 Pruebas' icon='res/drawable-nodpi-v4/ic_bible.png'" /tmp/arm64-badging
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Dios-Contigo-1.0.0-Pruebas-ARM64-APK
+          name: Dios-Contigo-1.0.1-Pruebas-ARM64-APK
           path: build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
           if-no-files-found: error
   emulator:
@@ -118,7 +118,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
-          name: Dios-Contigo-1.0.0-Pruebas-APK
+          name: Dios-Contigo-1.0.1-Pruebas-APK
           path: preview
           github-token: ${{ github.token }}
           run-id: ${{ inputs.apk_run_id || github.run_id }}

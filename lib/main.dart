@@ -11,6 +11,7 @@ import 'bible_paper.dart';
 import 'bible_theme.dart';
 import 'bible_welcome.dart';
 import 'prayers.dart';
+import 'heart_prayers.dart';
 import 'prayer_journey.dart';
 import 'games.dart';
 import 'ads.dart';
@@ -35,24 +36,14 @@ class _DiosContigoState extends State<DiosContigo> with WidgetsBindingObserver {
  Widget game()=>GameHub(prefs:prefs!,fontSize:size,onPlayingChanged:(value) {
    if (mounted && gamePlaying != value) setState(() => gamePlaying = value);
  });
- final moods=['Paz','Gratitud','Preocupación','Tristeza','Esperanza','Fortaleza'];
- final moodPrayers=['Señor, conserva tu paz en mi corazón. Amén.','Gracias, Señor, por las bendiciones de hoy. Amén.','Señor, ayúdame a confiar en ti ante mis preocupaciones. Amén.','Señor, acompáñame en mi tristeza y dame consuelo. Amén.','Señor, renueva mi esperanza cada día. Amén.','Señor, dame fuerzas para afrontar este día. Amén.'];
- int? mood;
- Widget moodPanel()=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
- const Text('¿Cómo está tu corazón hoy?',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
- const SizedBox(height:12),
- Wrap(spacing:8,runSpacing:8,children:[for(int i=0;i<moods.length;i++) ChoiceChip(label:Text(moods[i],style:const TextStyle(fontSize:17)),selected:mood==i,onSelected:(v)=>setState(()=>mood=v?i:null))]),
- if(mood!=null)...[
-   Padding(padding:const EdgeInsets.only(top:16),child:Text(moodPrayers[mood!],style:TextStyle(fontSize:size,height:1.5))),
-   TextButton.icon(
-     onPressed: () => openCard(DevotionalText(
-       moodPrayers[mood!], moods[mood!], isScripture: false, heading: 'Oración',
-     )),
-     icon: const Icon(Icons.image_outlined),
-     label: const Text('Compartir oración'),
-   ),
- ]
- ])));
+ HeartMood? mood;
+ Widget moodPanel() => HeartPrayerPanel(
+   date: dailyDate,
+   selection: mood,
+   onSelected: (value) => setState(() => mood = value),
+   onShare: (prayer) => openCard(prayer, date: dailyDate),
+   fontSize: size,
+ );
  SharedPreferences? prefs;
  int streak=0;
  ThemeMode appearance = ThemeMode.light;
