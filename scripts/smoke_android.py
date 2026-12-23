@@ -141,13 +141,41 @@ def check_notification(greeting, entries):
     raise AssertionError("Android did not post the test notification within 20 seconds")
 
 
-def finish_quiz(length):
-    for index in range(length):
+def finish_quiz(length, start_index=0):
+    for index in range(start_index, length):
         for _ in range(3):
             adb("shell", "input", "swipe", "240", "300", "240", "820", "250")
         wait_for(f"Pregunta {index+1} / {length}", timeout=30)
         tap("Opción 1", scroll=True)
         tap("Ver resultados" if index==length-1 else "Continuar", scroll=True, exact=True)
+
+
+def resume_saved_round(expected):
+    # When the hub reloads its banner, the button can move between
+    # the UI dump and the tap. Require a stable, current app button;
+    # retry only while it is still visible, then assert the exact progress.
+    label = "Continuar partida guardada"
+    wait_for("Aventura de fe")
+    for attempt in range(3):
+        first = reveal(label, scroll=True, exact=True)
+        time.sleep(2)
+        second = wait_for(label, timeout=15, exact=True)
+        if first.get("bounds") != second.get("bounds"):
+            second = wait_for(label, timeout=15, exact=True)
+        if second.get("package") != PACKAGE or second.get("clickable") != "true":
+            raise AssertionError("Saved-round action was not an enabled app control")
+        tap_node(second)
+        try:
+            return wait_for(expected, timeout=12)
+        except AssertionError:
+            if attempt == 2:
+                raise
+            # If navigation occurred, allow it to complete without another tap.
+            try:
+                wait_for(label, timeout=8, exact=True)
+            except AssertionError:
+                return wait_for(expected, timeout=45)
+            print("Retrying saved-round button after hub layout changed.", flush=True)
 
 
 def wait_for_game_result(timeout=120):
@@ -229,11 +257,15 @@ def main():
         wait_for("Aventura de fe")
         tap("Reto diario", scroll=True)
         wait_for("Pregunta 1 / 10", timeout=90)
-        tap("Guardar y volver")
-        tap("Continuar partida guardada", scroll=True)
-        wait_for("Pregunta 1 / 10")
-        print("Opened an offline daily game and resumed the saved round.")
-        finish_quiz(10)
+        tap("Opción 1", scroll=True)
+        tap("Continuar", scroll=True, exact=True)
+        for _ in range(3):
+            adb("shell", "input", "swipe", "240", "300", "240", "820", "250")
+        wait_for("Pregunta 2 / 10")
+        tap("Guardar y volver", exact=True)
+        resume_saved_round("Pregunta 2 / 10")
+        print("Opened an offline daily game, answered a question and resumed at question 2.", flush=True)
+        finish_quiz(10, start_index=1)
         observed = wait_for_game_result()
         tap("Siguiente desafío", scroll=True)
         wait_for("Desafío extra 1")
