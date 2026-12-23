@@ -1,5 +1,6 @@
 import 'package:dios_contigo/device_media.dart';
 import 'package:dios_contigo/games.dart';
+import 'package:dios_contigo/game_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,8 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(DeviceMedia.channel, null));
+    // Load the real bundled Bible outside the widget test's fake clock.
+    await tester.runAsync(() async { await GameCatalogue.load(); });
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
       child: GameHub(prefs: prefs, fontSize: 22),
     ))));
