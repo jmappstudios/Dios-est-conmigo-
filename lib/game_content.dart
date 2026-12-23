@@ -32,7 +32,15 @@ class GameVerse {
 class GameCatalogue {
   static final words = RegExp(r'[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{5,}');
   static Future<GameCatalogue>? _instance;
-  static Future<GameCatalogue> load() => _instance ??= _read();
+  static GameCatalogue? _cached;
+  static Future<GameCatalogue> load() {
+    final cached = _cached;
+    if (cached != null) return Future.value(cached);
+    return _instance ??= _read().then((data) { _cached = data; return data; }, onError: (Object error, StackTrace stack) {
+      _instance = null;
+      Error.throwWithStackTrace(error, stack);
+    });
+  }
   final List<GameVerse> entries;
   final List<GameVerse> shortVerses;
   final Map<String, Set<int>> sources;

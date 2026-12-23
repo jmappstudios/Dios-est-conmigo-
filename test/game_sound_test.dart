@@ -24,8 +24,13 @@ void main() {
     ))));
     final trivia = find.text('Trivia bíblica');
     await tester.ensureVisible(trivia);
-    await tester.tap(trivia);
+    await tester.runAsync(() async {
+      await tester.tap(trivia);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
     await tester.pumpAndSettle();
+    expect(find.text('Preparando una nueva aventura…'), findsNothing);
+    expect(find.textContaining('Pregunta 1 /'), findsOneWidget);
     final firstAnswer = find.byType(OutlinedButton).first;
     await tester.ensureVisible(firstAnswer);
     await tester.tap(firstAnswer);
