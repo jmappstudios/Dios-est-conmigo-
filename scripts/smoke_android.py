@@ -16,21 +16,45 @@ def adb(*args):
     return subprocess.check_output(["adb", *args], text=True, timeout=45)
 
 
+def read_ui():
+    adb("shell", "rm", "-f", "/sdcard/dios-smoke.xml")
+    adb("shell", "uiautomator", "dump", "/sdcard/dios-smoke.xml")
+    return ET.fromstring(adb("shell", "cat", "/sdcard/dios-smoke.xml"))
+
+
+def ui_node(tree, label, checked=None, exact=False):
+    for node in tree.iter("node"):
+        names = [node.get(key, "") for key in ("text", "content-desc")]
+        matches = label in names if exact else any(label in name for name in names)
+        if matches and (checked is None or node.get("checked") == checked):
+            return node
+    return None
+
+
+def tap_node(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
 def wait_for(label, timeout=60, checked=None, exact=False):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
-            adb("shell", "rm", "-f", "/sdcard/dios-smoke.xml")
-            adb("shell", "uiautomator", "dump", "/sdcard/dios-smoke.xml")
-            tree = ET.fromstring(adb("shell", "cat", "/sdcard/dios-smoke.xml"))
+            tree = read_ui()
         except (ET.ParseError, subprocess.CalledProcessError):
             time.sleep(1)
             continue
-        for node in tree.iter("node"):
-            names = [node.get(key, "") for key in ("text", "content-desc")]
-            matches = label in names if exact else any(label in name for name in names)
-            if matches and (checked is None or node.get("checked") == checked):
-                return node
+        # Recover only from an unrelated launcher ANR, never an app ANR.
+        launcher = ui_node(tree, "Pixel Launcher isn't responding", exact=True)
+        if launcher is not None:
+            close = ui_node(tree, "Close app", exact=True)
+            if close is not None:
+                tap_node(close)
+                launch()
+                continue
+        node = ui_node(tree, label, checked, exact)
+        if node is not None:
+            return node
         time.sleep(1)
     raise AssertionError(f"Android UI did not show {label!r}")
 
@@ -46,9 +70,7 @@ def reveal(label, scroll=False, exact=False):
 
 
 def tap(label, scroll=False, exact=False):
-    bounds = reveal(label, scroll, exact).attrib["bounds"]
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", bounds))
-    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    tap_node(reveal(label, scroll, exact))
 
 
 def launch():
@@ -128,6 +150,32 @@ def finish_quiz(length):
         tap("Ver resultados" if index==length-1 else "Continuar", scroll=True, exact=True)
 
 
+def wait_for_game_result(timeout=120):
+    # An automatic interstitial can be in front of the result screen.
+    # Never tap an ad creative: only dismiss a confirmed Google test ad.
+    deadline = time.monotonic() + timeout
+    observed = False
+    while time.monotonic() < deadline:
+        try:
+            tree = read_ui()
+        except (ET.ParseError, subprocess.CalledProcessError):
+            time.sleep(1)
+            continue
+        if ui_node(tree, "Test Ad", exact=True) is not None:
+            observed = True
+            close = ui_node(tree, "Close", exact=True)
+            if close is not None and close.get("enabled") == "true":
+                tap_node(close)
+            time.sleep(2)
+            continue
+        if ui_node(tree, "¡Camino completado!") is not None:
+            if observed:
+                print("Observed and dismissed the automatic test interstitial after completing the game.")
+            return observed
+        time.sleep(1)
+    raise AssertionError("Game results did not appear after completion and any test ad dismissal")
+
+
 def verify_online_game_ad():
     # The preview uses Google's test interstitial unit, never a live ad unit.
     adb("shell", "svc", "wifi", "enable")
@@ -140,15 +188,10 @@ def verify_online_game_ad():
     tap("Verdadero o falso", scroll=True)
     wait_for("Pregunta 1 / 10", timeout=90)
     finish_quiz(10)
-    deadline=time.monotonic()+15
-    while time.monotonic()<deadline:
-        log=adb("logcat","-d","-s","flutter:I")
-        if "Dios Contigo game interstitial displayed" in log:
-            print("Observed automatic test interstitial after completing an online game.")
-            return
-        time.sleep(1)
-    wait_for("Siguiente desafío",timeout=30)
-    print("No test interstitial inventory was observed; result and next challenge remained available.")
+    observed = wait_for_game_result()
+    reveal("Siguiente desafío", scroll=True)
+    if not observed:
+        print("No test interstitial inventory was observed; result and next challenge remained available.")
 
 
 def main():
@@ -186,13 +229,14 @@ def main():
         wait_for("Pregunta 1 / 10")
         print("Opened an offline daily game and resumed the saved round.")
         finish_quiz(10)
-        wait_for("¡Camino completado!")
+        observed = wait_for_game_result()
         tap("Siguiente desafío", scroll=True)
         wait_for("Desafío extra 1")
         wait_for("Pregunta 1 / 25")
         print("Completed an offline date-based challenge; the next round was a new extra challenge.")
         verify_notification(catalogue)
-        verify_online_game_ad()
+        if not observed:
+            verify_online_game_ad()
     except Exception:
         print(adb("logcat", "-d", "-t", "250", "AndroidRuntime:E", "flutter:V", "ActivityTaskManager:W", "*:S"), flush=True)
         print(adb("shell", "cat", "/sdcard/dios-smoke.xml"), flush=True)
